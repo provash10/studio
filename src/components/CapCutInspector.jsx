@@ -185,76 +185,17 @@ export default function CapCutInspector({
 
 	return (
 		<div className="h-full flex flex-col bg-[#141518] border-l border-[#212328] select-none text-xs overflow-hidden">
-			{/* Top Bar: In Auto mode shows clean Auto Shield Header; in Manual mode shows CapCut Inspector Tabs */}
-			<div className="h-10 bg-[#16171b] border-b border-[#212328] px-2.5 flex items-center justify-between text-slate-400 shrink-0">
-				{editMode === "auto" ? (
-					<div className="flex items-center justify-between w-full">
-						<span className="font-bold text-white text-[11px] flex items-center gap-1.5">
-							<Shield className="w-3.5 h-3.5 text-emerald-400" />
-							<span>Auto Anti-Copyright Inspector</span>
-						</span>
-						<span className="text-[9px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
-							⚡ Auto Active
-						</span>
-					</div>
-				) : (
-					<>
-						<div className="flex items-center gap-1">
-							<button
-								type="button"
-								onClick={() => setActiveTopTab("video")}
-								className={`px-2.5 py-1 rounded text-[11px] font-bold transition-colors cursor-pointer ${
-									activeTopTab === "video"
-										? "text-[#00e5ff] border-b-2 border-[#00e5ff] rounded-none"
-										: "hover:text-white"
-								}`}
-							>
-								Video
-							</button>
-
-							<button
-								type="button"
-								onClick={() => setActiveTopTab("voice")}
-								className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
-									activeTopTab === "voice"
-										? "text-[#00e5ff] border-b-2 border-[#00e5ff] rounded-none"
-										: "hover:text-white"
-								}`}
-							>
-								<Bot className="w-3 h-3 text-[#00e5ff]" />
-								<span>AI Voice</span>
-							</button>
-
-							<button
-								type="button"
-								onClick={() => setActiveTopTab("animation")}
-								className={`px-2 py-1 rounded text-[10px] transition-colors cursor-pointer ${
-									activeTopTab === "animation"
-										? "text-white"
-										: "text-slate-500 hover:text-slate-300"
-								}`}
-							>
-								Animation
-							</button>
-
-							<button
-								type="button"
-								onClick={() => setActiveTopTab("tracking")}
-								className={`px-2 py-1 rounded text-[10px] transition-colors cursor-pointer ${
-									activeTopTab === "tracking"
-										? "text-white"
-										: "text-slate-500 hover:text-slate-300"
-								}`}
-							>
-								Tracking
-							</button>
-						</div>
-
-						<span className="text-[9px] text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/30 px-1.5 py-0.5 rounded font-mono font-bold">
-							Manual Mode
-						</span>
-					</>
-				)}
+			{/* Top Bar: Clean Auto Shield Header */}
+			<div className="h-10 bg-[#16171b] border-b border-[#212328] px-3 flex items-center justify-between text-slate-400 shrink-0">
+				<div className="flex items-center justify-between w-full">
+					<span className="font-bold text-white text-[11px] flex items-center gap-1.5">
+						<Shield className="w-3.5 h-3.5 text-emerald-400" />
+						<span>Auto Anti-Copyright Inspector</span>
+					</span>
+					<span className="text-[9px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
+						⚡ Auto Active
+					</span>
+				</div>
 			</div>
 
 			{/* 4 Tracks / Layers (V1, A1, A2, B1) Fixed Top Accordion with Down Arrow */}
@@ -400,15 +341,6 @@ export default function CapCutInspector({
 								>
 									<Bot className="w-3.5 h-3.5 text-[#00e5ff]" />
 									<span>🎙️ নিজের স্ক্রিপ্ট লিখতে বা ElevenLabs API Key দিতে এখানে ক্লিক করুন</span>
-								</button>
-
-								<button
-									type="button"
-									onClick={() => setEditMode && setEditMode("manual")}
-									className="py-1.5 px-3 bg-[#18191c] hover:bg-[#202227] text-slate-300 border border-[#2b2d35] rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-								>
-									<Sliders className="w-3.5 h-3.5" />
-									<span>⚙️ ম্যানুয়ালি চেকলিস্ট টিক বা অ্যাডজাস্ট করতে Switch করুন</span>
 								</button>
 							</div>
 						</div>

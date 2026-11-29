@@ -406,42 +406,11 @@ export default function CapCutMediaLibrary({
 					{/* Sub-Tabs: Media Files vs Left Editing Checklist */}
 					<div className="h-9 bg-[#17181c] border-b border-[#212328] px-2.5 flex items-center justify-between shrink-0">
 						<div className="flex items-center gap-1.5">
-							<button
-								type="button"
-								onClick={() => setActiveSubTab("media")}
-								className={`px-3 py-1 rounded text-[11px] font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-									activeSubTab === "media"
-										? "bg-[#25272e] text-white shadow-sm"
-										: "text-slate-400 hover:text-white"
-								}`}
-							>
+							<div className="px-3 py-1 rounded text-[11px] font-semibold flex items-center gap-1.5 bg-[#25272e] text-white shadow-sm">
 								<Folder className="w-3 h-3 text-[#00e5ff]" />
 								<span>Media Files</span>
-							</button>
-
-							<button
-								type="button"
-								onClick={() => setActiveSubTab("checklist")}
-								className={`px-3 py-1 rounded text-[11px] font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-									activeSubTab === "checklist"
-										? "bg-[#00e5ff]/20 text-[#00e5ff] border border-[#00e5ff]/50 shadow-sm"
-										: "text-slate-400 hover:text-white"
-								}`}
-							>
-								<CheckSquare className="w-3 h-3" />
-								<span>Left Editing Checklist</span>
-								<span className="w-1.5 h-1.5 rounded-full bg-[#00e5ff]" />
-							</button>
+							</div>
 						</div>
-
-						<button
-							type="button"
-							onClick={onLoadSample}
-							className="px-2 py-0.5 bg-[#202126] hover:bg-[#2b2d35] text-slate-300 rounded text-[10px] border border-[#2b2d35] transition-colors cursor-pointer"
-							title="Load built-in rustic wooden test sample"
-						>
-							Sample
-						</button>
 					</div>
 
 					<div className="flex-1 flex overflow-hidden">

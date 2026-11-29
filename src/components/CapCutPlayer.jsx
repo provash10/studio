@@ -325,43 +325,12 @@ export default function CapCutPlayer({
 
 				{/* Primary Action Buttons */}
 				<div className="flex items-center gap-2">
-					{/* Dedicated 1-Click AI Voice Generator Button */}
-					<button
-						type="button"
-						onClick={onGenerateVoice}
-						disabled={isGeneratingVoice || !videoUrl}
-						className={`px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1.5 shadow transition-all cursor-pointer ${
-							isGeneratingVoice
-								? "bg-purple-950/80 text-purple-300 border border-purple-500/50 cursor-wait"
-								: voiceoverFileName
-								? "bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/60"
-								: "bg-purple-600 hover:bg-purple-500 text-white shadow-purple-950"
-						}`}
-						title={voiceoverFileName ? "ভয়েস তৈরি হয়েছে (নতুন ভয়েস তৈরি করতে ক্লিক করুন)" : "১-ক্লিকে AI ভয়েসওভার ও ক্যাপশন তৈরি করুন"}
-					>
-						{isGeneratingVoice ? (
-							<>
-								<Loader2 className="w-3.5 h-3.5 animate-spin text-purple-400" />
-								<span>Generating Voice...</span>
-							</>
-						) : voiceoverFileName ? (
-							<>
-								<span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-								<span>🎙️ Voice Active</span>
-							</>
-						) : (
-							<>
-								<span>🎙️ Create Voice</span>
-							</>
-						)}
-					</button>
-
 					{/* 1. The Main "Create Video" Button */}
 					<button
 						type="button"
 						onClick={() => onCreateVideo && onCreateVideo({ forceNewVoice: true })}
 						disabled={isCreatingVideo || !videoUrl}
-						className={`px-3 py-1 rounded-md text-[11px] font-extrabold flex items-center gap-1.5 shadow transition-all cursor-pointer ${
+						className={`px-3.5 py-1.5 rounded-md text-[11.5px] font-extrabold flex items-center gap-1.5 shadow transition-all cursor-pointer ${
 							isCreatingVideo
 								? "bg-[#202126] text-slate-400 cursor-not-allowed border border-[#2b2d35]"
 								: processedVideoUrl
@@ -389,29 +358,6 @@ export default function CapCutPlayer({
 							<Check className="w-3.5 h-3.5 text-emerald-400" />
 							<span>Done</span>
 						</div>
-					)}
-
-					{/* 2. Preview Button */}
-					{processedVideoUrl ? (
-						<button
-							type="button"
-							onClick={triggerLivePreview}
-							className="px-2.5 py-1 bg-emerald-500 hover:bg-emerald-600 text-black rounded text-[11px] font-bold flex items-center gap-1.5 shadow transition-colors cursor-pointer"
-							title="Play the rendered copyright-free video"
-						>
-							<Eye className="w-3.5 h-3.5" />
-							<span>👁️ Play Preview</span>
-						</button>
-					) : (
-						<button
-							type="button"
-							onClick={triggerLivePreview}
-							className="px-2.5 py-1 bg-[#1f2025] hover:bg-[#2b2d35] text-[#00e5ff] border border-[#00e5ff]/50 rounded text-[11px] font-bold flex items-center gap-1.5 shadow transition-colors cursor-pointer"
-							title="Preview live effects"
-						>
-							<Eye className="w-3 h-3 text-[#00e5ff]" />
-							<span>👁️ Preview</span>
-						</button>
 					)}
 				</div>
 			</div>
@@ -809,10 +755,6 @@ export default function CapCutPlayer({
 						>
 							<option value="9:16">📱 9:16 (Shorts / Reels)</option>
 							<option value="16:9">🖥️ 16:9 (Long Video)</option>
-							<option value="1:1">⬛ 1:1 (Square Post)</option>
-							<option value="4:3">📺 4:3 (Classic Video)</option>
-							<option value="3:4">📄 3:4 (Portrait)</option>
-							<option value="21:9">🎬 21:9 (Cinematic)</option>
 						</select>
 					</div>
 

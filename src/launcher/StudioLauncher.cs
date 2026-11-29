@@ -24,7 +24,7 @@ namespace StudioApp
                     ProcessStartInfo serverPsi = new ProcessStartInfo
                     {
                         FileName = "cmd.exe",
-                        Arguments = "/c npm run dev",
+                        Arguments = "/c npm start",
                         WorkingDirectory = appDir,
                         CreateNoWindow = true,
                         WindowStyle = ProcessWindowStyle.Hidden,
@@ -53,14 +53,14 @@ namespace StudioApp
                     }
                 }
 
-                // 2. Launch via Chrome or Edge in standalone App Mode
+                // 2. Launch via Edge or Chrome in standalone App Mode
                 string browserPath = null;
                 string[] browserCandidates = new string[]
                 {
-                    @"C:\Program Files\Google\Chrome\Application\chrome.exe",
-                    @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
                     @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-                    @"C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+                    @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+                    @"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                    @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
                 };
 
                 foreach (string path in browserCandidates)
@@ -98,10 +98,16 @@ namespace StudioApp
                     UseShellExecute = true
                 };
 
+                DateTime launchTime = DateTime.Now;
                 Process appProcess = Process.Start(appPsi);
                 if (appProcess != null && browserPath != null)
                 {
                     appProcess.WaitForExit();
+                    // If browser delegated to an existing instance and exited within 4 seconds, keep server running!
+                    if ((DateTime.Now - launchTime).TotalSeconds < 4)
+                    {
+                        serverProcess = null;
+                    }
                 }
             }
             catch (Exception ex)
