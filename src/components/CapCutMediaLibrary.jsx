@@ -404,8 +404,6 @@ export default function CapCutMediaLibrary({
 			{activeTopTab === "media" && (
 				<div className="flex-1 flex flex-col overflow-hidden">
 					<div className="flex-1 flex overflow-hidden">
-							/* MEDIA ASSETS VIEW */
-							<div className="flex-1 flex overflow-hidden">
 								<div className="w-16 border-r border-[#212328] bg-[#121316] p-1.5 flex flex-col gap-1 text-[10px] text-slate-400 shrink-0">
 									<div className="flex items-center justify-between px-1 py-1 text-slate-300 font-semibold text-[10px]">
 										<span>Local</span>
@@ -614,24 +612,9 @@ export default function CapCutMediaLibrary({
 										)}
 									</div>
 
-									{/* 4 Tracks / Layers Accordion */}
-									<div className="pt-2 shrink-0">
-										<CapCutCompositionTracks
-											videoTitle={videoTitle}
-											videoFilename={uploadedVideo}
-											processedVideoUrl={processedVideoUrl}
-											duration={duration}
-											voiceoverFileName={voiceoverFileName}
-											bgmTrackName={bgmTrackName}
-											bgmEnabled={bgmEnabled}
-											blackBgLayer={blackBgLayer}
-											initialOpen={false}
-										/>
-									</div>
 								</div>
 							</div>
 					</div>
-				</div>
 			)}
 
 			{/* 2. AUDIO TAB */}

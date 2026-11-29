@@ -872,22 +872,8 @@ export default function CapCutStudio() {
 				</div>
 			</div>
 
-			{/* 3. CapCut Bottom Multi-Track Timeline */}
-			<div className="h-[215px] shrink-0">
-				<CapCutTimeline
-					duration={duration}
-					currentTime={currentTime}
-					onSeek={(time) => setSeekTime(time)}
-					videoTitle={videoTitle || "Rustic wooden..."}
-					blackBgLayer={blackBgLayer}
-					mirror={mirror}
-					setMirror={setMirror}
-					voiceoverFileName={voiceoverFileName}
-					bgmTrackName={bgmTrackName}
-					bgmEnabled={bgmEnabled}
-					onRecordMic={() => alert("Microphone live recording is ready!")}
-				/>
-			</div>
+			{/* 3. Bottom Blank Area with Border (Only border and blank space, no functional options) */}
+			<div className="h-[215px] shrink-0 border-t border-[#212328] bg-[#141518]" />
 
 			{/* Export Result Modal with Documents/Studio/1. Title.mp4 Info */}
 			{exportResult && (
