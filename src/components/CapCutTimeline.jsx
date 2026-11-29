@@ -20,9 +20,6 @@ import {
 	Link2,
 	Film,
 	Music,
-	ChevronDown,
-	ChevronUp,
-	CheckCircle2,
 } from "lucide-react";
 
 export default function CapCutTimeline({
@@ -38,10 +35,6 @@ export default function CapCutTimeline({
 	bgmEnabled = true,
 	onRecordMic,
 	isRecording = false,
-	isCollapsed = false,
-	onToggleCollapse,
-	processedVideoUrl = null,
-	processedFilename = null,
 }) {
 	const timelineRef = useRef(null);
 
@@ -66,54 +59,6 @@ export default function CapCutTimeline({
 	};
 
 	const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
-
-	// Collapsed View (Single Slim Bar giving full vertical height to the player)
-	if (isCollapsed) {
-		return (
-			<div className="h-full bg-[#18191c] border-t border-[#212328] px-3 flex items-center justify-between text-slate-400 select-none">
-				<div className="flex items-center gap-2 overflow-hidden">
-					<Film className="w-3.5 h-3.5 text-[#00e5ff] shrink-0" />
-					<span className="font-bold text-white text-[11px] tracking-wide shrink-0">
-						Timeline (Minimized)
-					</span>
-					<div className="h-3 w-[1px] bg-[#2a2c33] shrink-0" />
-					{/* Compact track summary badges */}
-					<div className="flex items-center gap-1.5 text-[9.5px] font-mono truncate">
-						<span className="bg-[#1c333e] text-cyan-300 px-1.5 py-0.5 rounded border border-[#00e5ff]/40 truncate">
-							V1: {videoTitle || "Video"}
-						</span>
-						{voiceoverFileName && (
-							<span className="bg-[#0d2a1f] text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/40 shrink-0">
-								A1: Voice Active
-							</span>
-						)}
-						{bgmEnabled && (
-							<span className="bg-[#151c33] text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-500/40 shrink-0">
-								A2: BGM
-							</span>
-						)}
-						{processedVideoUrl && (
-							<span className="bg-emerald-950 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-400 flex items-center gap-1 shrink-0 font-bold">
-								<CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
-								Created Video Ready
-							</span>
-						)}
-					</div>
-				</div>
-
-				{/* Right: Expand Button with Up Arrow */}
-				<button
-					type="button"
-					onClick={onToggleCollapse}
-					className="px-2.5 py-1 bg-[#202228] hover:bg-[#282a32] text-[#00e5ff] hover:text-white rounded text-[10px] font-bold flex items-center gap-1.5 border border-[#00e5ff]/50 shadow transition-colors cursor-pointer shrink-0"
-					title="Click to expand full multi-track timeline"
-				>
-					<ChevronUp className="w-3.5 h-3.5 text-[#00e5ff]" />
-					<span>▲ Expand Timeline</span>
-				</button>
-			</div>
-		);
-	}
 
 	return (
 		<div className="h-full flex flex-col bg-[#141518] select-none text-xs border-t border-[#212328]">
@@ -215,19 +160,6 @@ export default function CapCutTimeline({
 						</div>
 						<Plus className="w-2.5 h-2.5" />
 					</div>
-
-					<div className="h-3 w-[1px] bg-[#2a2c33]" />
-
-					{/* Down Arrow: Collapse Timeline down to view full video */}
-					<button
-						type="button"
-						onClick={onToggleCollapse}
-						className="px-2 py-0.5 bg-[#202228] hover:bg-[#2a2c34] text-[#00e5ff] hover:text-white rounded text-[10px] font-bold flex items-center gap-1 border border-[#00e5ff]/40 hover:border-[#00e5ff] shadow transition-colors cursor-pointer"
-						title="Collapse timeline down (Full video preview)"
-					>
-						<ChevronDown className="w-3.5 h-3.5 text-[#00e5ff]" />
-						<span>▼ Hide</span>
-					</button>
 				</div>
 			</div>
 
@@ -300,20 +232,14 @@ export default function CapCutTimeline({
 						</div>
 					</div>
 
-					{/* Track 1: Real Uploaded Video Track (or Created Video Track) */}
+					{/* Track 1: Real Uploaded Video Track */}
 					<div className="h-10 relative flex items-center border-b border-[#1c1d22] px-1 bg-[#131417]">
-						<div className={`w-full h-8 rounded flex items-center px-2.5 justify-between text-[10px] font-mono shadow ${
-							processedVideoUrl
-								? "bg-gradient-to-r from-[#0d2a1f] to-[#164332] border border-emerald-500/70 text-emerald-100"
-								: "bg-gradient-to-r from-[#1c333e] to-[#244352] border border-[#00e5ff]/60 text-white"
-						}`}>
+						<div className="w-full h-8 bg-gradient-to-r from-[#1c333e] to-[#244352] border border-[#00e5ff]/60 rounded flex items-center px-2.5 justify-between text-[10px] text-white font-mono shadow">
 							<span className="font-bold flex items-center gap-1.5 truncate">
-								<Film className={`w-3.5 h-3.5 shrink-0 ${processedVideoUrl ? "text-emerald-400" : "text-[#00e5ff]"}`} />
-								<span className={`truncate ${processedVideoUrl ? "text-emerald-200" : "text-cyan-200"}`}>
-									{processedVideoUrl ? `✓ Created Video: ${processedFilename || "Output MP4"}` : (videoTitle || "Uploaded Video")}
-								</span>
+								<Film className="w-3.5 h-3.5 text-[#00e5ff] shrink-0" />
+								<span className="text-cyan-200 truncate">{videoTitle || "Uploaded Video"}</span>
 							</span>
-							<span className={`text-[9px] bg-black/60 px-1.5 py-0.5 rounded font-bold shrink-0 ${processedVideoUrl ? "text-emerald-300 border border-emerald-500/40" : "text-cyan-300"}`}>
+							<span className="text-[9px] bg-black/60 px-1.5 py-0.5 rounded text-cyan-300 font-bold shrink-0">
 								00:00 - {formatCapCutTimecode(duration)}
 							</span>
 						</div>
