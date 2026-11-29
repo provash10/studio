@@ -755,10 +755,6 @@ export default function CapCutPlayer({
 						>
 							<option value="9:16">📱 9:16 (Shorts / Reels)</option>
 							<option value="16:9">🖥️ 16:9 (Long Video)</option>
-							<option value="1:1">⬛ 1:1 (Square Post)</option>
-							<option value="4:3">📺 4:3 (Classic Video)</option>
-							<option value="3:4">📄 3:4 (Portrait)</option>
-							<option value="21:9">🎬 21:9 (Cinematic)</option>
 						</select>
 					</div>
 

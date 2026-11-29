@@ -5,7 +5,6 @@ import CapCutTopNav from "@/components/CapCutTopNav";
 import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
 import CapCutInspector from "@/components/CapCutInspector";
-import CapCutTimeline from "@/components/CapCutTimeline";
 import { CheckCircle2, Download, X, FolderOpen } from "lucide-react";
 
 export default function CapCutStudio() {
