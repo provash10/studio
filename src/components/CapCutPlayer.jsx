@@ -62,6 +62,7 @@ export default function CapCutPlayer({
 	onCreateVideo,
 	isCreatingVideo = false,
 	creatingStatus = "",
+	isUploading = false,
 	processedVideoUrl = null,
 	previewMode = "raw", // 'raw' or 'copyright_free'
 	setPreviewMode,
@@ -402,7 +403,13 @@ export default function CapCutPlayer({
 						<div className="absolute inset-0 bg-black z-0 pointer-events-none" />
 					)}
 
-					{activeVideoSrc ? (
+					{isUploading ? (
+						<div className="relative z-10 flex flex-col items-center justify-center gap-2.5 p-6 text-center">
+							<Loader2 className="w-10 h-10 text-[#00e5ff] animate-spin" />
+							<p className="text-xs font-bold text-[#00e5ff]">ভিডিও আপলোড হচ্ছে...</p>
+							<p className="text-[10px] text-slate-400">মেটাডেটা ও প্লেয়ার তৈরি হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন</p>
+						</div>
+					) : activeVideoSrc ? (
 						<>
 							<video
 								ref={videoRef}
@@ -488,10 +495,13 @@ export default function CapCutPlayer({
 						)}
 					</>
 					) : (
-						<div className="flex flex-col items-center justify-center text-slate-500 gap-2 p-6 text-center">
-							<Film className="w-8 h-8 text-slate-600" />
-							<p className="text-[11px] text-slate-400">
-								Import a video and click &ldquo;⚡ Create Video&rdquo; to begin
+						<div className="relative z-10 flex flex-col items-center justify-center text-slate-400 gap-2 p-6 text-center">
+							<Film className="w-9 h-9 text-slate-500" />
+							<p className="text-xs font-semibold text-slate-300">
+								ভিডিও ফাইল আপলোড করুন
+							</p>
+							<p className="text-[10px] text-slate-500 max-w-[200px]">
+								বামে &ldquo;+ Import&rdquo; ক্লিক করে ভিডিও সিলেক্ট করুন
 							</p>
 						</div>
 					)}

@@ -767,6 +767,7 @@ export default function CapCutStudio() {
 				<div className="flex-1 h-full min-w-0">
 					<CapCutPlayer
 						videoUrl={videoUrl}
+						isUploading={isUploading}
 						aspectRatio={aspectRatio}
 						setAspectRatio={handleAspectRatioChange}
 						mirror={mirror}

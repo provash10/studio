@@ -421,14 +421,19 @@ export default function CapCutMediaLibrary({
 								<div className="flex-1 flex flex-col p-2.5 bg-[#141518] overflow-hidden">
 									<div className="flex items-center justify-between pb-2 border-b border-[#212328] gap-2 shrink-0">
 										<div className="flex items-center gap-1.5">
-											<label className="cursor-pointer bg-[#1f2127] hover:bg-[#282a32] text-slate-200 px-3 py-1.5 rounded-md text-[11px] font-semibold border border-[#2f323c] flex items-center gap-1.5 transition-all shadow-sm">
-												<span className="w-3.5 h-3.5 rounded-full bg-[#00e5ff] text-black flex items-center justify-center font-bold text-[10px]">
-													+
-												</span>
-												<span>{isUploading ? "Importing..." : "Import"}</span>
+											<label className={`cursor-pointer ${isUploading ? "bg-[#161c24] border-[#00e5ff]/50 text-[#00e5ff]" : "bg-[#1f2127] hover:bg-[#282a32] text-slate-200 border-[#2f323c]"} px-3 py-1.5 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 transition-all shadow-sm`}>
+												{isUploading ? (
+													<Loader2 className="w-3.5 h-3.5 text-[#00e5ff] animate-spin" />
+												) : (
+													<span className="w-3.5 h-3.5 rounded-full bg-[#00e5ff] text-black flex items-center justify-center font-bold text-[10px]">
+														+
+													</span>
+												)}
+												<span>{isUploading ? "Uploading..." : "Import"}</span>
 												<input
 													type="file"
 													accept="video/*"
+													disabled={isUploading}
 													className="hidden"
 													onClick={(e) => { e.target.value = null; }}
 													onChange={(e) => {
@@ -557,11 +562,25 @@ export default function CapCutMediaLibrary({
 													/>
 												</label>
 											</>
+										) : isUploading ? (
+											<div className="col-span-2 border-2 border-dashed border-[#00e5ff]/60 rounded-lg p-6 flex flex-col items-center justify-center gap-2.5 text-center bg-[#171d24] shadow-inner">
+												<Loader2 className="w-8 h-8 text-[#00e5ff] animate-spin" />
+												<span className="text-[#00e5ff] font-bold text-xs">ভিডিও আপলোড হচ্ছে...</span>
+												<span className="text-[10px] text-slate-400">মেটাডেটা এক্সট্র্যাক্ট হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন</span>
+											</div>
 										) : (
 											/* Large Full Dropzone when no video is loaded */
-											<label className="col-span-2 cursor-pointer border-2 border-dashed border-[#2f323c] hover:border-[#00e5ff]/50 rounded-lg p-5 flex flex-col items-center justify-center gap-2 text-center bg-[#17181c] transition-colors">
+											<label
+												onDragOver={(e) => e.preventDefault()}
+												onDrop={(e) => {
+													e.preventDefault();
+													const f = e.dataTransfer?.files?.[0];
+													if (f && onFileUpload) onFileUpload(f);
+												}}
+												className="col-span-2 cursor-pointer border-2 border-dashed border-[#2f323c] hover:border-[#00e5ff]/60 rounded-lg p-5 flex flex-col items-center justify-center gap-2 text-center bg-[#17181c] hover:bg-[#1a1c22] transition-colors"
+											>
 												<Film className="w-8 h-8 text-slate-500" />
-												<span className="text-slate-300 font-bold text-xs">ভিডিও আপলোড করতে এখানে ক্লিক করুন</span>
+												<span className="text-slate-200 font-bold text-xs">ভিডিও আপলোড করতে এখানে ক্লিক করুন</span>
 												<span className="text-[10px] text-slate-500">MP4, MOV, WebM ফাইল সাপোর্ট করে</span>
 												<input
 													type="file"
