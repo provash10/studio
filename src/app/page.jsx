@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import CapCutTopNav from "@/components/CapCutTopNav";
 import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
@@ -139,17 +139,20 @@ export default function CapCutStudio() {
 	const [errorMessage, setErrorMessage] = useState("");
 
 	// Generate Auto Captions (From Script or Video Commentary)
-	const handleGenerateAutoCaptions = async () => {
+	const handleGenerateAutoCaptions = async (optFile, optDur) => {
 		setAutoCaption(prev => ({ ...prev, isGenerating: true }));
 		try {
 			let textToUse = currentScript;
+			const targetFile = optFile || videoFilename;
+			const targetDur = optDur || duration || 36;
+
 			if (!textToUse) {
 				const sRes = await fetch("/api/ai/script", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
-						videoFilename,
-						duration: duration || 36,
+						videoFilename: targetFile,
+						duration: targetDur,
 						videoSpeed,
 						trimStart: autoTrim40s ? trimStart : 0,
 						trimEnd: autoTrim40s ? trimEnd : 0,
@@ -165,7 +168,7 @@ export default function CapCutStudio() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					text: textToUse,
-					duration: duration || 36,
+					duration: targetDur,
 					style: autoCaption.style,
 					wordsPerSegment: autoCaption.wordsPerSegment || 3,
 				}),
@@ -186,6 +189,13 @@ export default function CapCutStudio() {
 			setAutoCaption(prev => ({ ...prev, isGenerating: false }));
 		}
 	};
+
+	// Auto-populate captions whenever a video is loaded and captions are empty
+	useEffect(() => {
+		if (videoFilename && autoCaption.segments.length === 0) {
+			handleGenerateAutoCaptions();
+		}
+	}, [videoFilename]);
 
 	// Upload Video Handler
 	const handleFileUpload = async (file) => {
@@ -238,6 +248,9 @@ export default function CapCutStudio() {
 						text: "WAIT FOR IT... 🔥",
 					});
 				}
+
+				// Automatically generate timed auto captions immediately on upload
+				handleGenerateAutoCaptions(data.filename, videoDur);
 			} else {
 				setErrorMessage(data.error || "Upload failed");
 			}

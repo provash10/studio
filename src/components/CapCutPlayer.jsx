@@ -565,7 +565,7 @@ export default function CapCutPlayer({
 						const isTyping = progress < 1.0;
 
 						const customScale = Number(autoCaption.scale) || 1.0;
-						const renderedFontSize = Math.max(7, Math.round(8 * customScale));
+						const renderedFontSize = Math.max(9, Math.round(11 * customScale));
 
 						return (
 							<div

@@ -124,15 +124,15 @@ export function convertSegmentsToTypewriterSRT(segments = []) {
  */
 export function getASSForceStyle({
 	style = "typewriter_clean",
-	fontSize = 10,
+	fontSize = 16,
 	position = "bottom",
-	marginV = 360,
+	marginV = 65,
 	bold = true,
 	italic = true,
 } = {}) {
-	// Font 8 compact scale
-	const fs = Math.max(8, Math.min(13, Number(fontSize) || 10));
-	let effectiveMarginV = Number(marginV) || 360; // Positioned safely above play button & seekbar
+	// Font 8 compact scale in standard libass coordinates (PlayResY=288)
+	const fs = Math.max(12, Math.min(22, Number(fontSize) || 16));
+	let effectiveMarginV = Number(marginV) || 65; // 65px out of 288 sits ~22.7% from bottom (comfortably above play arrow/seekbar line)
 	let alignment = 2; // Bottom-center
 
 	if (position === "center") {
@@ -140,12 +140,12 @@ export function getASSForceStyle({
 		effectiveMarginV = 0;
 	} else if (position === "top") {
 		alignment = 8; // Top-center
-		effectiveMarginV = 100;
+		effectiveMarginV = 20;
 	}
 
 	const boldFlag = bold ? 1 : 0;
 	const italicFlag = italic ? 1 : 0;
 
-	// Pure white text, NO background (&H00000000), NO box border (BorderStyle=1, minimal Outline=0.8 for crisp readability)
-	return `FontName=Arial,Bold=${boldFlag},Italic=${italicFlag},FontSize=${fs},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=0.8,Shadow=0.5,BackColour=&H00000000,Alignment=${alignment},MarginV=${effectiveMarginV}`;
+	// Pure white text, NO background (&H00000000), NO box border (BorderStyle=1, minimal Outline=1.0 for crisp readability)
+	return `FontName=Arial,Bold=${boldFlag},Italic=${italicFlag},FontSize=${fs},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=1,Shadow=1,BackColour=&H00000000,Alignment=${alignment},MarginV=${effectiveMarginV}`;
 }

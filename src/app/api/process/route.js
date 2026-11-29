@@ -373,12 +373,11 @@ export async function POST(request) {
 				tempFilesToClean.push(tempCaptionPath);
 
 				// User requested: Font 8, Bold, Italic, Typewriter, No border, No bg color, safely above play button/seekbar
-				const captionFontSize = Math.max(8, Math.min(12, Math.round(tH * 0.015 * (Number(autoCaption.scale) || 1.0))));
 				const forceStyle = getASSForceStyle({
 					style: autoCaption.style || "typewriter_clean",
-					fontSize: captionFontSize,
+					fontSize: 16,
 					position: autoCaption.position || "bottom",
-					marginV: Math.round(tH * 0.22),
+					marginV: 65,
 					bold: true,
 					italic: true,
 				});
