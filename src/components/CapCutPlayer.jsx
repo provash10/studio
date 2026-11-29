@@ -337,7 +337,7 @@ export default function CapCutPlayer({
 								? "bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/60"
 								: "bg-purple-600 hover:bg-purple-500 text-white shadow-purple-950"
 						}`}
-						title="Generate AI Commentary and Edge-TTS voiceover with instant audio preview"
+						title={voiceoverFileName ? "ভয়েস তৈরি হয়েছে (নতুন ভয়েস তৈরি করতে ক্লিক করুন)" : "১-ক্লিকে AI ভয়েসওভার ও ক্যাপশন তৈরি করুন"}
 					>
 						{isGeneratingVoice ? (
 							<>

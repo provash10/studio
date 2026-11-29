@@ -93,27 +93,7 @@ export default function CapCutTopNav({
 					</button>
 				</div>
 
-				{/* Aspect Ratio Dropdown Selector */}
-				<div className="flex items-center bg-[#1a1b20] p-0.5 rounded-lg border border-[#2d2f37]">
-					<select
-						value={aspectRatio}
-						onChange={(e) => {
-							const val = e.target.value;
-							if (setAspectRatio) setAspectRatio(val);
-						}}
-						className="bg-[#202228] hover:bg-[#282a32] text-[#00e5ff] font-bold text-[11px] rounded-md px-2.5 py-1 border border-[#353742] focus:outline-none cursor-pointer transition-all shadow-sm"
-						title="Select Aspect Ratio"
-					>
-						<option value="9:16">📱 9:16 (Shorts / Reels)</option>
-						<option value="16:9">🖥️ 16:9 (Long Video)</option>
-						<option value="1:1">⬛ 1:1 (Square Post)</option>
-						<option value="4:3">📺 4:3 (Classic Video)</option>
-						<option value="3:4">📄 3:4 (Portrait Feed)</option>
-						<option value="21:9">🎬 21:9 (Cinematic)</option>
-					</select>
-				</div>
-
-				<span className="text-[12px] font-semibold text-slate-300 hidden md:inline ml-1 font-mono">
+				<span className="text-[12px] font-semibold text-slate-300 hidden md:inline ml-2 font-mono">
 					{projectTitle}
 				</span>
 			</div>
