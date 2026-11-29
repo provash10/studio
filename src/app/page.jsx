@@ -109,8 +109,20 @@ export default function CapCutStudio() {
 	// Mode Switcher: 'auto' (1-click all safeguards) vs 'manual' (show all sliders & controls)
 	const [editMode, setEditMode] = useState("auto");
 
+	useEffect(() => {
+		try {
+			const savedMode = localStorage.getItem("studio_edit_mode");
+			if (savedMode === "manual" || savedMode === "auto") {
+				setEditMode(savedMode);
+			}
+		} catch {}
+	}, []);
+
 	const handleSetEditMode = (mode) => {
 		setEditMode(mode);
+		try {
+			localStorage.setItem("studio_edit_mode", mode);
+		} catch {}
 		if (mode === "auto") {
 			// Auto mode: all 8 anti-copyright safeguards locked & enabled
 			setBlackBgLayer(true);
@@ -1082,6 +1094,11 @@ export default function CapCutStudio() {
 						processedVideoUrl={processedVideoUrl}
 						processedFilename={processedFilename}
 						blackBgLayer={blackBgLayer}
+						setBlackBgLayer={setBlackBgLayer}
+						videoScale={videoScale}
+						setVideoScale={setVideoScale}
+						overlayChroma={overlayChroma}
+						setOverlayChroma={setOverlayChroma}
 						currentScript={currentScript}
 						setCurrentScript={setCurrentScript}
 						onRegenerateScript={handleRegenerateScript}

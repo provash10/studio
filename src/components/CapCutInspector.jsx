@@ -80,6 +80,11 @@ export default function CapCutInspector({
 	processedVideoUrl = null,
 	processedFilename = null,
 	blackBgLayer = true,
+	setBlackBgLayer,
+	videoScale = 94,
+	setVideoScale,
+	overlayChroma = true,
+	setOverlayChroma,
 	currentScript = "",
 	setCurrentScript,
 	onRegenerateScript,
@@ -199,16 +204,44 @@ export default function CapCutInspector({
 
 	return (
 		<div className="h-full flex flex-col bg-[#141518] border-l border-[#212328] select-none text-xs overflow-hidden">
-			{/* Top Bar: Clean Authentic Auto Anti-Copyright Inspector Header */}
+			{/* Top Bar: Mode Switcher Header (Auto vs Manual) */}
 			<div className="h-10 bg-[#16171b] border-b border-[#212328] px-3 flex items-center justify-between text-slate-400 shrink-0">
-				<div className="flex items-center justify-between w-full">
-					<span className="font-bold text-white text-[11px] flex items-center gap-1.5">
-						<Shield className="w-3.5 h-3.5 text-emerald-400" />
-						<span>Auto Anti-Copyright Inspector</span>
+				<div className="flex items-center gap-1.5 min-w-0">
+					<Shield className={`w-3.5 h-3.5 shrink-0 ${editMode === "auto" ? "text-emerald-400" : "text-[#00e5ff]"}`} />
+					<span className="font-bold text-white text-[11px] truncate">
+						{editMode === "auto" ? "Auto Anti-Copyright" : "Manual Anti-Copyright"}
 					</span>
-					<span className="text-[9px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
-						⚡ Auto Active
-					</span>
+				</div>
+
+				{/* ⚡ Auto vs ⚙️ Manual Mode Switcher Pill */}
+				<div className="flex items-center bg-[#0e1014] p-0.5 rounded-lg border border-[#262933] shrink-0">
+					<button
+						type="button"
+						onClick={() => setEditMode && setEditMode("auto")}
+						className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+							editMode === "auto"
+								? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-sm"
+								: "text-slate-400 hover:text-white"
+						}`}
+						title="Auto Mode: All 8 safeguards automatically applied"
+					>
+						<Zap className="w-3 h-3 text-emerald-400" />
+						<span>Auto</span>
+					</button>
+
+					<button
+						type="button"
+						onClick={() => setEditMode && setEditMode("manual")}
+						className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+							editMode === "manual"
+								? "bg-[#00e5ff]/20 text-[#00e5ff] border border-[#00e5ff]/50 shadow-sm"
+								: "text-slate-400 hover:text-white"
+						}`}
+						title="Manual Mode: Manually check, uncheck and adjust sliders"
+					>
+						<Sliders className="w-3 h-3 text-[#00e5ff]" />
+						<span>Manual</span>
+					</button>
 				</div>
 			</div>
 
@@ -232,6 +265,265 @@ export default function CapCutInspector({
 			{/* Content Area */}
 			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
 				<div className="flex flex-col gap-3">
+					{/* 0. Manual Anti-Copyright Controls (Visible in Manual Mode) */}
+					{editMode === "manual" && (
+						<div className="bg-[#15171d] border border-[#00e5ff]/50 rounded-xl p-3 flex flex-col gap-3 shadow-lg">
+							<div className="flex items-center justify-between pb-2 border-b border-[#242834]">
+								<div className="flex items-center gap-1.5 text-xs font-bold text-white">
+									<Sliders className="w-3.5 h-3.5 text-[#00e5ff]" />
+									<span>Manual Safeguards & Sliders</span>
+								</div>
+								<span className="text-[9px] text-[#00e5ff] font-mono bg-[#00e5ff]/10 px-2 py-0.5 rounded-full border border-[#00e5ff]/30 font-bold">
+									⚙️ Custom
+								</span>
+							</div>
+
+							{/* 1. Mirror Horizontal */}
+							<label className="flex items-center justify-between bg-[#191c24] p-2 rounded-lg border border-[#252834] cursor-pointer hover:border-slate-600 transition-colors">
+								<div className="flex items-center gap-2">
+									<FlipHorizontal className="w-4 h-4 text-cyan-400" />
+									<div className="flex flex-col">
+										<span className="text-[11px] font-semibold text-slate-200">Mirror Horizontal</span>
+										<span className="text-[9px] text-slate-400">ভিডিও অনুভূমিকভাবে উল্টায়</span>
+									</div>
+								</div>
+								<input
+									type="checkbox"
+									checked={Boolean(mirror)}
+									onChange={(e) => setMirror && setMirror(e.target.checked)}
+									className="w-4 h-4 accent-[#00e5ff] cursor-pointer"
+								/>
+							</label>
+
+							{/* 2. Dynamic Zoom Motion */}
+							<label className="flex items-center justify-between bg-[#191c24] p-2 rounded-lg border border-[#252834] cursor-pointer hover:border-slate-600 transition-colors">
+								<div className="flex items-center gap-2">
+									<ZoomIn className="w-4 h-4 text-emerald-400" />
+									<div className="flex flex-col">
+										<span className="text-[11px] font-semibold text-slate-200">Dynamic Zoom Motion</span>
+										<span className="text-[9px] text-slate-400">প্রতি ২ সেকেন্ড পর পর সূক্ষ্ম জুম</span>
+									</div>
+								</div>
+								<input
+									type="checkbox"
+									checked={Boolean(applyZoom)}
+									onChange={(e) => setApplyZoom && setApplyZoom(e.target.checked)}
+									className="w-4 h-4 accent-[#00e5ff] cursor-pointer"
+								/>
+							</label>
+
+							{/* 3. Canvas Scale & Frame Layer */}
+							<div className="flex flex-col gap-1.5 bg-[#191c24] p-2 rounded-lg border border-[#252834]">
+								<div className="flex items-center justify-between">
+									<div className="flex items-center gap-2">
+										<Layers className="w-4 h-4 text-amber-400" />
+										<span className="text-[11px] font-semibold text-slate-200">Canvas Scale & Framing</span>
+									</div>
+									<span className="text-[10px] font-mono font-bold text-[#00e5ff] bg-[#12141a] px-1.5 py-0.5 rounded border border-[#2b2e3a]">
+										{videoScale || 94}%
+									</span>
+								</div>
+								<input
+									type="range"
+									min={80}
+									max={100}
+									step={1}
+									value={videoScale || 94}
+									onChange={(e) => setVideoScale && setVideoScale(Number(e.target.value))}
+									className="w-full accent-[#00e5ff] h-1 bg-[#252834] rounded cursor-pointer mt-1"
+								/>
+								<label className="flex items-center justify-between pt-1 cursor-pointer">
+									<span className="text-[9.5px] text-slate-400">Black Canvas Frame Layer (B1)</span>
+									<input
+										type="checkbox"
+										checked={Boolean(blackBgLayer)}
+										onChange={(e) => setBlackBgLayer && setBlackBgLayer(e.target.checked)}
+										className="w-3.5 h-3.5 accent-[#00e5ff] cursor-pointer"
+									/>
+								</label>
+							</div>
+
+							{/* 4. Color Grading Filter */}
+							<div className="flex flex-col gap-1.5 bg-[#191c24] p-2 rounded-lg border border-[#252834]">
+								<div className="flex items-center justify-between">
+									<div className="flex items-center gap-2">
+										<Palette className="w-4 h-4 text-fuchsia-400" />
+										<span className="text-[11px] font-semibold text-slate-200">Color Grading Filter</span>
+									</div>
+									<span className="text-[9.5px] font-mono text-fuchsia-300">
+										{colorFilter || "cinematic"}
+									</span>
+								</div>
+								<select
+									value={colorFilter || "cinematic"}
+									onChange={(e) => setColorFilter && setColorFilter(e.target.value)}
+									className="w-full bg-[#12141a] border border-[#2b2e3a] rounded-md px-2 py-1 text-[10.5px] text-slate-200 focus:outline-none focus:border-[#00e5ff] cursor-pointer"
+								>
+									<option value="cinematic">Teal & Orange (Cinematic - Recommended)</option>
+									<option value="warm">Golden Sunset (Warm)</option>
+									<option value="cool">Nordic Frost (Cool)</option>
+									<option value="vivid">Hyper Pop (Vivid)</option>
+									<option value="mono">Film Noir (Monochrome)</option>
+									<option value="none">Natural (No Filter)</option>
+								</select>
+							</div>
+
+							{/* 5. Color Adjustment Sliders */}
+							<div className="flex flex-col gap-2 bg-[#191c24] p-2 rounded-lg border border-[#252834]">
+								<span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
+									<Sliders className="w-3.5 h-3.5 text-cyan-400" />
+									<span>Color Adjustments</span>
+								</span>
+
+								{/* Brightness */}
+								<div className="flex items-center justify-between text-[10px]">
+									<span className="text-slate-400">Brightness</span>
+									<div className="flex items-center gap-2">
+										<input
+											type="range"
+											min={-0.2}
+											max={0.2}
+											step={0.01}
+											value={Number(brightness) || 0.03}
+											onChange={(e) => setBrightness && setBrightness(Number(e.target.value))}
+											className="w-24 accent-[#00e5ff] h-1 bg-[#252834] rounded cursor-pointer"
+										/>
+										<span className="font-mono text-slate-200 w-10 text-right">
+											{Number(brightness) > 0 ? `+${Number(brightness).toFixed(2)}` : Number(brightness || 0).toFixed(2)}
+										</span>
+									</div>
+								</div>
+
+								{/* Contrast */}
+								<div className="flex items-center justify-between text-[10px]">
+									<span className="text-slate-400">Contrast</span>
+									<div className="flex items-center gap-2">
+										<input
+											type="range"
+											min={0.8}
+											max={1.5}
+											step={0.05}
+											value={Number(contrast) || 1.05}
+											onChange={(e) => setContrast && setContrast(Number(e.target.value))}
+											className="w-24 accent-[#00e5ff] h-1 bg-[#252834] rounded cursor-pointer"
+										/>
+										<span className="font-mono text-slate-200 w-10 text-right">
+											{Number(contrast || 1.05).toFixed(2)}x
+										</span>
+									</div>
+								</div>
+
+								{/* Saturation */}
+								<div className="flex items-center justify-between text-[10px]">
+									<span className="text-slate-400">Saturation</span>
+									<div className="flex items-center gap-2">
+										<input
+											type="range"
+											min={0.8}
+											max={1.5}
+											step={0.05}
+											value={Number(saturation) || 1.08}
+											onChange={(e) => setSaturation && setSaturation(Number(e.target.value))}
+											className="w-24 accent-[#00e5ff] h-1 bg-[#252834] rounded cursor-pointer"
+										/>
+										<span className="font-mono text-slate-200 w-10 text-right">
+											{Number(saturation || 1.08).toFixed(2)}x
+										</span>
+									</div>
+								</div>
+							</div>
+
+							{/* 6. Audio & BGM */}
+							<div className="flex flex-col gap-2 bg-[#191c24] p-2 rounded-lg border border-[#252834]">
+								<span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
+									<Music className="w-3.5 h-3.5 text-purple-400" />
+									<span>Audio & Background Music</span>
+								</span>
+
+								{/* Mute Original Audio */}
+								<label className="flex items-center justify-between cursor-pointer">
+									<div className="flex items-center gap-1.5 text-[10px] text-slate-300">
+										<VolumeX className="w-3.5 h-3.5 text-rose-400" />
+										<span>Mute Original Audio</span>
+									</div>
+									<input
+										type="checkbox"
+										checked={Boolean(muteOriginalAudio)}
+										onChange={(e) => setMuteOriginalAudio && setMuteOriginalAudio(e.target.checked)}
+										className="w-3.5 h-3.5 accent-[#00e5ff] cursor-pointer"
+									/>
+								</label>
+
+								{/* BGM Toggle & Track */}
+								<label className="flex items-center justify-between cursor-pointer">
+									<div className="flex items-center gap-1.5 text-[10px] text-slate-300">
+										<Music className="w-3.5 h-3.5 text-emerald-400" />
+										<span>Background Music (BGM)</span>
+									</div>
+									<input
+										type="checkbox"
+										checked={Boolean(bgmEnabled)}
+										onChange={(e) => setBgmEnabled && setBgmEnabled(e.target.checked)}
+										className="w-3.5 h-3.5 accent-[#00e5ff] cursor-pointer"
+									/>
+								</label>
+
+								{bgmEnabled && (
+									<div className="flex flex-col gap-1.5 pt-1 border-t border-[#252834]">
+										<div className="flex items-center justify-between text-[10px]">
+											<span className="text-slate-400">Track:</span>
+											<select
+												value={bgmTrackName || "bg3.mp4"}
+												onChange={(e) => setBgmTrackName && setBgmTrackName(e.target.value)}
+												className="bg-[#12141a] border border-[#2b2e3a] rounded px-1.5 py-0.5 text-[10px] text-slate-200 focus:outline-none"
+											>
+												<option value="bg1.mp4">bg1.mp4 (Chill Beat)</option>
+												<option value="bg2.mp4">bg2.mp4 (Dramatic Hook)</option>
+												<option value="bg3.mp4">bg3.mp4 (Upbeat Viral)</option>
+												<option value="bg4.mp4">bg4.mp4 (Cinematic Atmosphere)</option>
+											</select>
+										</div>
+
+										<div className="flex items-center justify-between text-[10px]">
+											<span className="text-slate-400">BGM Volume:</span>
+											<div className="flex items-center gap-2">
+												<input
+													type="range"
+													min={0.02}
+													max={0.5}
+													step={0.02}
+													value={Number(bgmVolume) || 0.12}
+													onChange={(e) => setBgmVolume && setBgmVolume(Number(e.target.value))}
+													className="w-24 accent-[#00e5ff] h-1 bg-[#252834] rounded cursor-pointer"
+												/>
+												<span className="font-mono text-slate-200 w-10 text-right">
+													{Math.round((Number(bgmVolume) || 0.12) * 100)}%
+												</span>
+											</div>
+										</div>
+									</div>
+								)}
+							</div>
+
+							{/* 7. Clean Metadata */}
+							<label className="flex items-center justify-between bg-[#191c24] p-2 rounded-lg border border-[#252834] cursor-pointer hover:border-slate-600 transition-colors">
+								<div className="flex items-center gap-2">
+									<Shield className="w-4 h-4 text-emerald-400" />
+									<div className="flex flex-col">
+										<span className="text-[11px] font-semibold text-slate-200">Clean Metadata & Bitrate</span>
+										<span className="text-[9px] text-slate-400">সোশ্যাল মিডিয়া কপিরাইট হ্যাশ ট্র্যাকিং মুছে দেয়</span>
+									</div>
+								</div>
+								<input
+									type="checkbox"
+									checked={Boolean(metadataClean)}
+									onChange={(e) => setMetadataClean && setMetadataClean(e.target.checked)}
+									className="w-4 h-4 accent-[#00e5ff] cursor-pointer"
+								/>
+							</label>
+						</div>
+					)}
+
 					{/* 1. Quick Voice & Language Selection */}
 					<div className="bg-[#15171d] border border-[#272a34] rounded-xl p-3 flex flex-col gap-2.5 shadow-md">
 						<div className="flex items-center justify-between">
