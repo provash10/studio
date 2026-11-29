@@ -63,37 +63,9 @@ export default function CapCutTopNav({
 				</div>
 			</div>
 
-			{/* Center: Mode Switcher (Auto All OK vs Manual Show All) */}
+			{/* Center: Project Title (Clean Authentic CapCut TopNav) */}
 			<div className="flex items-center gap-2.5">
-				<div className="flex items-center bg-[#1a1b20] p-0.5 rounded-lg border border-[#2d2f37]">
-					<button
-						type="button"
-						onClick={() => setEditMode && setEditMode("auto")}
-						className={`px-3 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-							editMode === "auto"
-								? "bg-[#00e5ff] text-black font-extrabold shadow-sm"
-								: "text-slate-400 hover:text-white"
-						}`}
-						title="Auto Mode: All 8 anti-copyright safeguards enabled automatically"
-					>
-						<span>⚡ Auto (All OK)</span>
-					</button>
-
-					<button
-						type="button"
-						onClick={() => setEditMode && setEditMode("manual")}
-						className={`px-3 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-							editMode === "manual"
-								? "bg-[#282a32] text-[#00e5ff] border border-[#00e5ff]/50 shadow-sm"
-								: "text-slate-400 hover:text-white"
-						}`}
-						title="Manual Mode: Show all checklist cards, checkboxes & sliders"
-					>
-						<span>⚙️ Manual</span>
-					</button>
-				</div>
-
-				<span className="text-[12px] font-semibold text-slate-300 hidden md:inline ml-2 font-mono">
+				<span className="text-[12px] font-semibold text-slate-200 hidden md:inline font-mono px-3 py-0.5 rounded bg-[#1a1b20] border border-[#2d2f37]">
 					{projectTitle}
 				</span>
 			</div>
