@@ -444,25 +444,10 @@ export async function POST(request) {
 			audioMixLabels.push("[abgm]");
 		}
 
-		// (c) Voiceover Track (boosted for crisp and clear speech + perfectly synced to video end)
+		// (c) Voiceover Track (boosted for crisp and clear speech without pitch/speed distortion)
 		if (voiceInputIdx !== -1) {
 			const vVol = Number.parseFloat(voiceoverVolume) || 1.4;
-			const voiceFilters = [];
-
-			// Perfect end-sync: adjust tempo so speech matches video duration exactly without cutting off early
-			if (voiceDuration > 0 && targetDuration > 0) {
-				const desiredVoiceDuration = Math.max(1, targetDuration - 0.3);
-				const rawTempo = voiceDuration / desiredVoiceDuration;
-				// Safe tempo range: 0.70x to 1.30x for crystal-clear natural speech
-				const tempo = Math.max(0.70, Math.min(1.30, rawTempo));
-
-				if (Math.abs(tempo - 1.0) > 0.02) {
-					voiceFilters.push(`atempo=${tempo.toFixed(3)}`);
-				}
-			}
-
-			voiceFilters.push(`volume=${vVol.toFixed(2)}`);
-			filters.push(`[${voiceInputIdx}:a]${voiceFilters.join(",")}[avoice]`);
+			filters.push(`[${voiceInputIdx}:a]volume=${vVol.toFixed(2)}[avoice]`);
 			audioMixLabels.push("[avoice]");
 		}
 

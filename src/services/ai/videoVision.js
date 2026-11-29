@@ -116,8 +116,9 @@ export async function extractKeyFrames(videoPath, customFrameCount = null, trimS
  * Builds dynamic multi-scene script for full video duration if AI is offline
  */
 function buildFullDurationFallbackScript({ duration, language, topic }) {
-	const wordsPerSec = 2.5;
-	const targetWords = Math.max(75, Math.round(duration * wordsPerSec));
+	const wordsPerSec = 2.4;
+	const availableSec = Math.max(3, (Number(duration) || 30) - 1.5);
+	const targetWords = Math.max(8, Math.round(availableSec * wordsPerSec));
 
 	if (language === "bn") {
 		const bnSections = [
@@ -186,18 +187,19 @@ export async function generateScriptWithVideoVision({
 	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
 	const effectiveDuration = Math.round((hookDuration + activeWindow) / speedFactor);
 
-	const wordsPerSec = 3.2; // Accurate speech tempo for natural viral narration
-	const targetWords = Math.max(90, Math.round(effectiveDuration * wordsPerSec));
-	const minWords = Math.max(80, Math.round(effectiveDuration * 2.85));
-	const maxWords = Math.max(105, Math.round(effectiveDuration * 3.5));
+	const availableSpeechSec = Math.max(3, effectiveDuration - 1.5);
+	const wordsPerSec = 2.35; // Natural speech tempo that comfortably finishes before video ends
+	const targetWords = Math.max(8, Math.round(availableSpeechSec * wordsPerSec));
+	const minWords = Math.max(6, Math.round(availableSpeechSec * 2.0));
+	const maxWords = Math.max(10, Math.round(availableSpeechSec * 2.6));
 
 	const isLong = effectiveDuration > 60;
 	const promptText = `You are an expert viral video commentator and storyteller watching chronological scene frames from this video.
 
 CRITICAL FULL-VIDEO DURATION REQUIREMENT:
-The video is EXACTLY ${effectiveDuration} seconds (${(effectiveDuration / 60).toFixed(1)} minutes) long.
-Your voiceover MUST span the ENTIRE ${effectiveDuration} seconds from the very first frame to the final second without stopping early.
-TOTAL TARGET LENGTH: Exactly ${targetWords} spoken words (minimum ${minWords} words, maximum ${maxWords} words).
+The video is EXACTLY ${effectiveDuration} seconds long.
+Your voiceover MUST comfortably fit within the video duration (~${availableSpeechSec} seconds) without running past the end.
+TOTAL TARGET LENGTH: Around ${targetWords} spoken words (minimum ${minWords} words, maximum ${maxWords} words).
 
 ${
 	isHookActive

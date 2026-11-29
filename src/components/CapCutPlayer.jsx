@@ -474,6 +474,13 @@ export default function CapCutPlayer({
 									if (videoRef.current && onTimeUpdate) {
 										onTimeUpdate(videoRef.current.currentTime);
 									}
+									// Keep voiceover locked in lock-step with video playback
+									if (videoRef.current && voiceAudioRef.current && !isCopyrightFreeActive && isPlaying) {
+										const diff = Math.abs(voiceAudioRef.current.currentTime - videoRef.current.currentTime);
+										if (diff > 0.15) {
+											voiceAudioRef.current.currentTime = videoRef.current.currentTime;
+										}
+									}
 								}}
 								onLoadedMetadata={() => {
 									if (videoRef.current && onDurationChange) {

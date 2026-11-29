@@ -51,7 +51,7 @@ export async function generateSpeech({
 
 	// 2. Default to Free Edge-TTS (high-quality Microsoft neural voice, zero cost)
 	try {
-		await synthesizeEdgeTTS({
+		const edgeResult = await synthesizeEdgeTTS({
 			text,
 			voice: voice.includes("Neural") ? voice : "en-US-ChristopherNeural",
 			rate,
@@ -63,6 +63,9 @@ export async function generateSpeech({
 			url: `/temp/${fileName}`,
 			provider: "edge-tts",
 			voice: voice.includes("Neural") ? voice : "en-US-ChristopherNeural",
+			segments: edgeResult.segments || [],
+			srt: edgeResult.srt || "",
+			duration: edgeResult.duration || 0,
 		};
 	} catch (edgeErr) {
 		console.warn("Edge-TTS error, trying System TTS fallback:", edgeErr.message);

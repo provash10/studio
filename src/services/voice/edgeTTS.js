@@ -2,6 +2,22 @@ import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { parseVTTToSegments, convertSegmentsToSRT } from "../ai/captionService.js";
+
+async function processGeneratedSubtitles(subPath) {
+	try {
+		if (fs.existsSync(subPath)) {
+			const content = await fs.promises.readFile(subPath, "utf-8");
+			const segments = parseVTTToSegments(content, 3);
+			const srt = convertSegmentsToSRT(segments);
+			const duration = segments.length > 0 ? segments[segments.length - 1].end : 0;
+			return { segments, srt, duration };
+		}
+	} catch (e) {
+		console.warn("Error parsing generated subtitles:", e);
+	}
+	return { segments: [], srt: "", duration: 0 };
+}
 
 /**
  * Free Edge-TTS synthesis using Microsoft Neural Voices (Edge-TTS).
@@ -20,6 +36,9 @@ export async function synthesizeEdgeTTS({
 	// Rate formatting for edge-tts CLI (e.g. "+0%", "+20%", "-10%")
 	const percent = Math.round((rate - 1.0) * 100);
 	const rateArg = percent >= 0 ? `+${percent}%` : `${percent}%`;
+
+	// Subtitle file path alongside the audio output
+	const subPath = outputPath.replace(/\.[^.]+$/, ".vtt");
 
 	// Write text to a temporary UTF-8 file to avoid Windows command-line quoting/escaping issues
 	const tempDir = os.tmpdir();
@@ -45,6 +64,8 @@ export async function synthesizeEdgeTTS({
 		rateArg,
 		"--write-media",
 		outputPath,
+		"--write-subtitles",
+		subPath,
 	];
 
 	return new Promise((resolve, reject) => {
@@ -59,11 +80,16 @@ export async function synthesizeEdgeTTS({
 		child.on("close", async (code) => {
 			if (code === 0 && fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
 				await cleanupTemp();
+				const { segments, srt, duration } = await processGeneratedSubtitles(subPath);
 				return resolve({
 					success: true,
 					provider: "edge-tts",
 					voice,
 					outputPath,
+					subtitlePath: subPath,
+					segments,
+					srt,
+					duration,
 				});
 			}
 
@@ -84,11 +110,16 @@ export async function synthesizeEdgeTTS({
 					fs.existsSync(outputPath) &&
 					fs.statSync(outputPath).size > 0
 				) {
+					const { segments, srt, duration } = await processGeneratedSubtitles(subPath);
 					resolve({
 						success: true,
 						provider: "edge-tts",
 						voice,
 						outputPath,
+						subtitlePath: subPath,
+						segments,
+						srt,
+						duration,
 					});
 				} else {
 					reject(new Error(`Edge-TTS failed: ${stderr || pyStderr || "Unknown error"}`));
@@ -118,11 +149,16 @@ export async function synthesizeEdgeTTS({
 					fs.existsSync(outputPath) &&
 					fs.statSync(outputPath).size > 0
 				) {
+					const { segments, srt, duration } = await processGeneratedSubtitles(subPath);
 					resolve({
 						success: true,
 						provider: "edge-tts",
 						voice,
 						outputPath,
+						subtitlePath: subPath,
+						segments,
+						srt,
+						duration,
 					});
 				} else {
 					reject(new Error(`Edge-TTS failed: ${pyStderr || err.message}`));

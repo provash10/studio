@@ -367,29 +367,39 @@ export default function CapCutStudio() {
 				setVoiceoverFileName(ttsData.fileName);
 				setVoiceoverEnabled(true);
 
-				// Generate matching typewriter auto captions
-				try {
-					const capRes = await fetch("/api/ai/captions", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							text: script,
-							duration: duration || 36,
-							style: autoCaption.style || "typewriter_clean",
-							wordsPerSegment: autoCaption.wordsPerSegment || 3,
-						}),
-					});
-					const capData = await capRes.json();
-					if (capData.success && capData.segments) {
-						setAutoCaption(prev => ({
-							...prev,
-							enabled: true,
-							segments: capData.segments,
-							srt: capData.srt,
-						}));
+				// Immediately synchronize typewriter auto captions to the generated voice
+				if (ttsData.segments && ttsData.segments.length > 0) {
+					setAutoCaption(prev => ({
+						...prev,
+						enabled: true,
+						segments: ttsData.segments,
+						srt: ttsData.srt,
+					}));
+				} else {
+					// Fallback to captions endpoint using exact speech duration
+					try {
+						const capRes = await fetch("/api/ai/captions", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								text: script,
+								duration: ttsData.duration || Math.max(3, script.split(/\s+/).length / 2.4),
+								style: autoCaption.style || "typewriter_clean",
+								wordsPerSegment: autoCaption.wordsPerSegment || 3,
+							}),
+						});
+						const capData = await capRes.json();
+						if (capData.success && capData.segments) {
+							setAutoCaption(prev => ({
+								...prev,
+								enabled: true,
+								segments: capData.segments,
+								srt: capData.srt,
+							}));
+						}
+					} catch (e) {
+						console.warn("Caption generation note:", e);
 					}
-				} catch (e) {
-					console.warn("Caption generation note:", e);
 				}
 
 				// Auto-play sound sample immediately so user hears it!
@@ -484,6 +494,16 @@ export default function CapCutStudio() {
 						voiceActive = true;
 						setVoiceoverFileName(ttsData.fileName);
 						setVoiceoverEnabled(true);
+
+						if (ttsData.segments && ttsData.segments.length > 0) {
+							captionPayload = {
+								...autoCaption,
+								enabled: true,
+								segments: ttsData.segments,
+								srt: ttsData.srt,
+							};
+							setAutoCaption(captionPayload);
+						}
 					} else {
 						console.error("TTS synthesis returned error:", ttsData.error);
 					}
@@ -492,17 +512,17 @@ export default function CapCutStudio() {
 				}
 			}
 
-			// Automatically generate timed auto captions from script if enabled
-			let captionPayload = autoCaption;
-			if (autoCaption.enabled) {
+			// If captions were not already populated by voice synthesis, generate them
+			if (autoCaption.enabled && (!captionPayload.segments || captionPayload.segments.length === 0)) {
 				try {
 					const textForCaptions = currentGeneratedScript || currentScript || (selectedVoice.startsWith("bn-") ? "ভিডিওটির ক্লাইম্যাক্স মুহূর্ত লক্ষ্য করুন!" : "Wait for it! Watch this incredible video right now!");
+					const approxSpeechDur = Math.max(3, textForCaptions.split(/\s+/).length / 2.4);
 					const capRes = await fetch("/api/ai/captions", {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({
 							text: textForCaptions,
-							duration: duration || 36,
+							duration: approxSpeechDur,
 							style: autoCaption.style || "typewriter_clean",
 							wordsPerSegment: autoCaption.wordsPerSegment || 3,
 						}),
