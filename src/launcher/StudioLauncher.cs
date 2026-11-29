@@ -103,11 +103,21 @@ namespace StudioApp
 
                 string userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StudioAppProfile");
 
+                try
+                {
+                    string cacheDir = Path.Combine(userDataDir, "Default", "Cache");
+                    if (Directory.Exists(cacheDir))
+                    {
+                        Directory.Delete(cacheDir, true);
+                    }
+                }
+                catch { }
+
                 ProcessStartInfo appPsi = new ProcessStartInfo
                 {
                     FileName = (browserPath != null) ? browserPath : "explorer.exe",
                     Arguments = (browserPath != null)
-                        ? string.Format("--app=http://localhost:3000 --window-size=1440,900 --user-data-dir=\"{0}\"", userDataDir)
+                        ? string.Format("--app=http://localhost:3000 --disable-cache --disk-cache-size=1 --window-size=1440,900 --user-data-dir=\"{0}\"", userDataDir)
                         : "http://localhost:3000",
                     UseShellExecute = true
                 };

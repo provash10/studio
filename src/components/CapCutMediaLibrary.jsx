@@ -39,6 +39,7 @@ import {
 	FileAudio,
 	Loader2,
 } from "lucide-react";
+import CapCutCompositionTracks from "./CapCutCompositionTracks";
 
 export default function CapCutMediaLibrary({
 	onFileUpload,
@@ -653,6 +654,21 @@ export default function CapCutMediaLibrary({
 												</div>
 											</div>
 										)}
+									</div>
+
+									{/* 4 Tracks / Layers Accordion */}
+									<div className="pt-2 shrink-0">
+										<CapCutCompositionTracks
+											videoTitle={videoTitle}
+											videoFilename={uploadedVideo}
+											processedVideoUrl={processedVideoUrl}
+											duration={duration}
+											voiceoverFileName={voiceoverFileName}
+											bgmTrackName={bgmTrackName}
+											bgmEnabled={bgmEnabled}
+											blackBgLayer={blackBgLayer}
+											initialOpen={false}
+										/>
 									</div>
 								</div>
 							</div>
