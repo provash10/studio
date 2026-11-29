@@ -48,6 +48,8 @@ export default function CapCutInspector({
 	setSaturation,
 	muteOriginalAudio,
 	setMuteOriginalAudio,
+	originalAudioVolume = 1.0,
+	setOriginalAudioVolume,
 	bgmEnabled,
 	setBgmEnabled,
 	bgmTrackName,
@@ -440,19 +442,48 @@ export default function CapCutInspector({
 									<span>Audio & Background Music</span>
 								</span>
 
-								{/* Mute Original Audio */}
-								<label className="flex items-center justify-between cursor-pointer">
-									<div className="flex items-center gap-1.5 text-[10px] text-slate-300">
-										<VolumeX className="w-3.5 h-3.5 text-rose-400" />
-										<span>Mute Original Audio</span>
+								{/* Mute Original Audio Toggle */}
+								<label className="flex items-center justify-between cursor-pointer bg-[#15171f] p-1.5 rounded border border-[#232733]">
+									<div className="flex items-center gap-2 text-[10px] text-slate-300">
+										<VolumeX className={`w-3.5 h-3.5 ${muteOriginalAudio ? "text-rose-400" : "text-slate-500"}`} />
+										<div className="flex flex-col">
+											<span className="font-semibold text-slate-200">Mute Original Audio</span>
+											<span className="text-[8.5px] text-slate-400">
+												{muteOriginalAudio ? "অরিজিনাল সাউন্ড সম্পূর্ণ মিউট" : "অরিজিনাল সাউন্ড চালু রাখা হয়েছে"}
+											</span>
+										</div>
 									</div>
 									<input
 										type="checkbox"
 										checked={Boolean(muteOriginalAudio)}
 										onChange={(e) => setMuteOriginalAudio && setMuteOriginalAudio(e.target.checked)}
-										className="w-3.5 h-3.5 accent-[#00e5ff] cursor-pointer"
+										className="w-4 h-4 accent-[#00e5ff] cursor-pointer"
 									/>
 								</label>
+
+								{/* Original Sound Volume Slider (Shows when NOT muted) */}
+								{!muteOriginalAudio && (
+									<div className="flex items-center justify-between text-[10px] bg-[#10131a] px-2 py-1.5 rounded border border-emerald-500/40">
+										<div className="flex items-center gap-1.5 text-emerald-400 font-bold">
+											<Volume2 className="w-3.5 h-3.5" />
+											<span>Original Sound Vol:</span>
+										</div>
+										<div className="flex items-center gap-2">
+											<input
+												type="range"
+												min={0.1}
+												max={1.5}
+												step={0.05}
+												value={Number(originalAudioVolume) || 1.0}
+												onChange={(e) => setOriginalAudioVolume && setOriginalAudioVolume(Number(e.target.value))}
+												className="w-20 accent-emerald-400 h-1 bg-[#252834] rounded cursor-pointer"
+											/>
+											<span className="font-mono text-emerald-300 w-9 text-right font-bold">
+												{Math.round((Number(originalAudioVolume) || 1.0) * 100)}%
+											</span>
+										</div>
+									</div>
+								)}
 
 								{/* BGM Toggle & Track */}
 								<label className="flex items-center justify-between cursor-pointer">

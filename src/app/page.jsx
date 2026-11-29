@@ -65,6 +65,7 @@ export default function CapCutStudio() {
 	const [contrast, setContrast] = useState(1.05);
 	const [saturation, setSaturation] = useState(1.08);
 	const [muteOriginalAudio, setMuteOriginalAudio] = useState(true); // 100% Mute for zero copyright
+	const [originalAudioVolume, setOriginalAudioVolume] = useState(1.0); // 1.0 = 100% original sound volume
 	const [bgmEnabled, setBgmEnabled] = useState(true);
 	const [bgmTrackName, setBgmTrackName] = useState("bg3.mp4");
 	const [bgmVolume, setBgmVolume] = useState(0.12);
@@ -384,8 +385,9 @@ export default function CapCutStudio() {
 						saturation,
 						speedShift: false,
 						videoSpeed: 1.0,
-						muteOriginalAudio: true,
-						bgmEnabled: true,
+						muteOriginalAudio: editMode === "auto" ? true : Boolean(muteOriginalAudio),
+						originalAudioVolume: (editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0),
+						bgmEnabled: editMode === "auto" ? true : Boolean(bgmEnabled),
 						bgmTrackName: bgmTrackName || "bg3.mp4",
 						bgmVolume: 0.12,
 						metadataClean: true,
@@ -785,11 +787,11 @@ export default function CapCutStudio() {
 					saturation,
 					speedShift: true,
 					videoSpeed,
-					muteOriginalAudio: true, // 100% original audio muted
-					originalAudioVolume: 0,
+					muteOriginalAudio: editMode === "auto" ? true : Boolean(muteOriginalAudio),
+					originalAudioVolume: (editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0),
 					applyAudioEqualizer: true,
 					stereoDelay: 20,
-					bgmEnabled: true,
+					bgmEnabled: editMode === "auto" ? true : Boolean(bgmEnabled),
 					bgmTrackName: bgmTrackName || "bg3.mp4",
 					bgmVolume: currentVoice ? 0.12 : (bgmVolume || 0.25),
 					metadataClean: true,
@@ -1062,6 +1064,8 @@ export default function CapCutStudio() {
 						setSaturation={setSaturation}
 						muteOriginalAudio={muteOriginalAudio}
 						setMuteOriginalAudio={setMuteOriginalAudio}
+						originalAudioVolume={originalAudioVolume}
+						setOriginalAudioVolume={setOriginalAudioVolume}
 						bgmEnabled={bgmEnabled}
 						setBgmEnabled={setBgmEnabled}
 						bgmTrackName={bgmTrackName}
