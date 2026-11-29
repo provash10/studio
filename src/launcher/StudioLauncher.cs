@@ -114,41 +114,11 @@ namespace StudioApp
                     UseShellExecute = true
                 };
 
-                DateTime launchTime = DateTime.Now;
-                Process appProcess = Process.Start(appPsi);
-                if (appProcess != null && browserPath != null)
-                {
-                    appProcess.WaitForExit();
-                    // If browser delegated to an existing instance and exited within 4 seconds, keep server running!
-                    if ((DateTime.Now - launchTime).TotalSeconds < 4)
-                    {
-                        serverProcess = null;
-                    }
-                }
+                Process.Start(appPsi);
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Error launching Studio: " + ex.Message, "Studio Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            finally
-            {
-                // Cleanly kill the server process tree on window exit
-                if (serverProcess != null && !serverProcess.HasExited)
-                {
-                    try
-                    {
-                        ProcessStartInfo killPsi = new ProcessStartInfo
-                        {
-                            FileName = "taskkill.exe",
-                            Arguments = string.Format("/F /T /PID {0}", serverProcess.Id),
-                            CreateNoWindow = true,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            UseShellExecute = false
-                        };
-                        Process.Start(killPsi);
-                    }
-                    catch { }
-                }
             }
         }
 
