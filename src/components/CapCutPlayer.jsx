@@ -565,7 +565,7 @@ export default function CapCutPlayer({
 						const isTyping = progress < 1.0;
 
 						const customScale = Number(autoCaption.scale) || 1.0;
-						const renderedFontSize = Math.max(8, Math.round(9 * customScale));
+						const renderedFontSize = Math.max(7, Math.round(8 * customScale));
 
 						return (
 							<div
@@ -578,7 +578,7 @@ export default function CapCutPlayer({
 							>
 								<span>{typedText}</span>
 								{isTyping && (
-									<span className="inline-block w-[1.5px] h-[9px] bg-white/90 animate-pulse ml-0.5 align-middle" />
+									<span className="inline-block w-[1.5px] h-[8px] bg-white/90 animate-pulse ml-0.5 align-middle" />
 								)}
 							</div>
 						);

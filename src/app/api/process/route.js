@@ -372,8 +372,8 @@ export async function POST(request) {
 				await fs.writeFile(tempCaptionPath, srtContent, "utf-8");
 				tempFilesToClean.push(tempCaptionPath);
 
-				// User requested: Font 9, Bold, Italic, Typewriter, No border, No bg color
-				const captionFontSize = Math.max(10, Math.min(14, Math.round(tH * 0.018 * (Number(autoCaption.scale) || 1.0))));
+				// User requested: Font 8, Bold, Italic, Typewriter, No border, No bg color
+				const captionFontSize = Math.max(8, Math.min(12, Math.round(tH * 0.015 * (Number(autoCaption.scale) || 1.0))));
 				const forceStyle = getASSForceStyle({
 					style: autoCaption.style || "typewriter_clean",
 					fontSize: captionFontSize,

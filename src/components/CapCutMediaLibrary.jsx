@@ -1255,7 +1255,7 @@ export default function CapCutMediaLibrary({
 										<span className="bg-[#00e5ff]/20 text-[#00e5ff] text-[8px] font-bold px-1 rounded">User Custom</span>
 									</div>
 									<span className="text-[9px] text-slate-300 font-bold italic mt-0.5">
-										Font 9 • Bold Italic • No Border • No Background Box
+										Font 8 • Bold Italic • No Border • No Background Box
 									</span>
 								</div>
 								<span className="text-white font-bold italic text-[9px] drop-shadow-[0_1px_2px_rgba(0,0,0,1)] tracking-wider">

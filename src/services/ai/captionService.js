@@ -124,13 +124,13 @@ export function convertSegmentsToTypewriterSRT(segments = []) {
  */
 export function getASSForceStyle({
 	style = "typewriter_clean",
-	fontSize = 12,
+	fontSize = 10,
 	position = "bottom",
 	bold = true,
 	italic = true,
 } = {}) {
-	// Font 9 compact scale
-	const fs = Math.max(10, Math.min(16, Number(fontSize) || 12));
+	// Font 8 compact scale
+	const fs = Math.max(8, Math.min(13, Number(fontSize) || 10));
 	let marginV = 135; // Safe vertical margin above playhead progress bar line
 	let alignment = 2; // Bottom-center
 
