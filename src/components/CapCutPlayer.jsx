@@ -66,6 +66,7 @@ export default function CapCutPlayer({
 	previewMode = "raw", // 'raw' or 'copyright_free'
 	setPreviewMode,
 	onExport,
+	isTimelineCollapsed = false,
 }) {
 	const videoRef = useRef(null);
 	const voiceAudioRef = useRef(null);
@@ -435,7 +436,7 @@ export default function CapCutPlayer({
 								? "21 / 9"
 								: "16 / 9",
 						height: "100%",
-						maxHeight: "380px",
+						maxHeight: isTimelineCollapsed ? "560px" : "380px",
 						maxWidth:
 							aspectRatio === "21:9"
 								? "660px"

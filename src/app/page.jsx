@@ -17,6 +17,7 @@ export default function CapCutStudio() {
 	const [currentTime, setCurrentTime] = useState(0);
 	const [seekTime, setSeekTime] = useState(null);
 	const [isUploading, setIsUploading] = useState(false);
+	const [isTimelineCollapsed, setIsTimelineCollapsed] = useState(false);
 
 	// Video Format Type & Aspect Ratio
 	const [videoType, setVideoType] = useState("shorts"); // 'shorts' or 'long'
@@ -601,6 +602,7 @@ export default function CapCutStudio() {
 				setPreviewMode("copyright_free");
 				setExportResult(data);
 				setCreatingStatus("✓ Complete / Done");
+				setIsTimelineCollapsed(true);
 				return data;
 			} else {
 				console.log("video creation returned an error");
@@ -814,6 +816,7 @@ export default function CapCutStudio() {
 						previewMode={previewMode}
 						setPreviewMode={setPreviewMode}
 						onExport={handleExport}
+						isTimelineCollapsed={isTimelineCollapsed}
 					/>
 				</div>
 
@@ -870,8 +873,10 @@ export default function CapCutStudio() {
 			</div>
 
 			{/* 3. CapCut Bottom Multi-Track Timeline (Interactive editing with Freeze/Split/Delete/Record) */}
-			<div className="h-[215px] shrink-0">
+			<div className={`shrink-0 transition-all duration-200 overflow-hidden ${isTimelineCollapsed ? "h-[32px]" : "h-[215px]"}`}>
 				<CapCutTimeline
+					isCollapsed={isTimelineCollapsed}
+					onToggleCollapse={() => setIsTimelineCollapsed(prev => !prev)}
 					duration={duration}
 					currentTime={currentTime}
 					onSeek={(time) => setSeekTime(time)}
@@ -883,6 +888,8 @@ export default function CapCutStudio() {
 					bgmTrackName={bgmTrackName}
 					bgmEnabled={bgmEnabled}
 					onRecordMic={() => alert("Microphone live recording is ready!")}
+					processedVideoUrl={processedVideoUrl}
+					processedFilename={processedFilename}
 				/>
 			</div>
 
