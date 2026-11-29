@@ -549,7 +549,7 @@ export default function CapCutPlayer({
 						const activeSegment = autoCaption.segments.find(s => currentSec >= s.start && currentSec <= s.end);
 						if (!activeSegment) return null;
 
-						let posClasses = "bottom-[11%]";
+						let posClasses = "bottom-[18%]"; // Raised cleanly above bottom playhead line & player seekbar
 						if (autoCaption.position === "center") posClasses = "top-1/2 -translate-y-1/2";
 						else if (autoCaption.position === "top") posClasses = "top-[12%]";
 

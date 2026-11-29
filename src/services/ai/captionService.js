@@ -131,7 +131,7 @@ export function getASSForceStyle({
 } = {}) {
 	// Font 9 compact scale
 	const fs = Math.max(10, Math.min(16, Number(fontSize) || 12));
-	let marginV = 32;
+	let marginV = 135; // Safe vertical margin above playhead progress bar line
 	let alignment = 2; // Bottom-center
 
 	if (position === "center") {
@@ -139,7 +139,7 @@ export function getASSForceStyle({
 		marginV = 0;
 	} else if (position === "top") {
 		alignment = 8; // Top-center
-		marginV = 45;
+		marginV = 60;
 	}
 
 	const boldFlag = bold ? 1 : 0;
