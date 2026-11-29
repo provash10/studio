@@ -22,6 +22,7 @@ import {
 	ChevronDown,
 	Zap,
 } from "lucide-react";
+import CapCutCompositionTracks from "./CapCutCompositionTracks";
 
 export default function CapCutInspector({
 	// Mode Switcher Props
@@ -71,6 +72,9 @@ export default function CapCutInspector({
 	duration = 36,
 	videoType = "shorts",
 	setVideoType,
+	processedVideoUrl = null,
+	processedFilename = null,
+	blackBgLayer = true,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -255,6 +259,21 @@ export default function CapCutInspector({
 
 			{/* Content Area */}
 			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
+				{/* 4 Tracks / Layers (V1, A1, A2, B1) Accordion with Down Arrow */}
+				<CapCutCompositionTracks
+					videoTitle={videoTitle}
+					videoFilename={videoFilename}
+					processedVideoUrl={processedVideoUrl}
+					processedFilename={processedFilename}
+					duration={duration}
+					voiceoverFileName={voiceoverFileName}
+					selectedVoice={selectedVoice}
+					bgmTrackName={bgmTrackName}
+					bgmEnabled={bgmEnabled}
+					blackBgLayer={blackBgLayer}
+					initialOpen={true}
+				/>
+
 				{editMode === "auto" ? (
 					/* ⚡ AUTO MODE: 100% CLEAN, ZERO SLIDERS, ZERO CLUTTER */
 					<div className="flex flex-col gap-3">
