@@ -72,44 +72,11 @@ namespace StudioApp
                     }
                 }
 
-                string userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StudioAppProfile");
-
-                // Kill any stale background browser processes holding StudioAppProfile so new window opens fresh
-                try
-                {
-                    ProcessStartInfo killOldBrowser = new ProcessStartInfo
-                    {
-                        FileName = "cmd.exe",
-                        Arguments = "/c wmic process where \"commandline like '%StudioAppProfile%' and name != 'wmic.exe'\" call terminate",
-                        CreateNoWindow = true,
-                        WindowStyle = ProcessWindowStyle.Hidden,
-                        UseShellExecute = false
-                    };
-                    Process kp = Process.Start(killOldBrowser);
-                    if (kp != null) kp.WaitForExit(2000);
-                }
-                catch { }
-
-                try
-                {
-                    string cacheDir = Path.Combine(userDataDir, "Default", "Cache");
-                    if (Directory.Exists(cacheDir))
-                    {
-                        Directory.Delete(cacheDir, true);
-                    }
-                    string codeCache = Path.Combine(userDataDir, "Default", "Code Cache");
-                    if (Directory.Exists(codeCache))
-                    {
-                        Directory.Delete(codeCache, true);
-                    }
-                }
-                catch { }
-
                 ProcessStartInfo appPsi = new ProcessStartInfo
                 {
                     FileName = (browserPath != null) ? browserPath : "explorer.exe",
                     Arguments = (browserPath != null)
-                        ? string.Format("--app=http://localhost:3000 --disable-cache --disk-cache-size=1 --window-size=1440,900 --user-data-dir=\"{0}\"", userDataDir)
+                        ? "--app=http://localhost:3000 --window-size=1440,900"
                         : "http://localhost:3000",
                     UseShellExecute = true
                 };
