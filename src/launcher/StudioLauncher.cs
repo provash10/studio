@@ -53,36 +53,7 @@ namespace StudioApp
                     }
                 }
 
-                // 2. Check for Electron binary first (Official Electron Engine)
-                string electronExe = Path.Combine(appDir, @"node_modules\electron\dist\electron.exe");
-
-                if (File.Exists(electronExe))
-                {
-                    try
-                    {
-                        // Launch via Electron Native Desktop Window
-                        ProcessStartInfo electronPsi = new ProcessStartInfo
-                        {
-                            FileName = electronExe,
-                            Arguments = ".",
-                            WorkingDirectory = appDir,
-                            UseShellExecute = false
-                        };
-
-                        Process electronProc = Process.Start(electronPsi);
-                        if (electronProc != null)
-                        {
-                            electronProc.WaitForExit();
-                            return;
-                        }
-                    }
-                    catch
-                    {
-                        // If Electron encountered any platform issue, smoothly continue to Chromium App Mode
-                    }
-                }
-
-                // Fallback: Launch via Chrome or Edge in standalone App Mode
+                // 2. Launch via Chrome or Edge in standalone App Mode
                 string browserPath = null;
                 string[] browserCandidates = new string[]
                 {
@@ -109,6 +80,11 @@ namespace StudioApp
                     if (Directory.Exists(cacheDir))
                     {
                         Directory.Delete(cacheDir, true);
+                    }
+                    string codeCache = Path.Combine(userDataDir, "Default", "Code Cache");
+                    if (Directory.Exists(codeCache))
+                    {
+                        Directory.Delete(codeCache, true);
                     }
                 }
                 catch { }

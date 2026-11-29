@@ -257,9 +257,8 @@ export default function CapCutInspector({
 				)}
 			</div>
 
-			{/* Content Area */}
-			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
-				{/* 4 Tracks / Layers (V1, A1, A2, B1) Accordion with Down Arrow */}
+			{/* 4 Tracks / Layers (V1, A1, A2, B1) Fixed Top Accordion with Down Arrow */}
+			<div className="p-2.5 pb-0 shrink-0">
 				<CapCutCompositionTracks
 					videoTitle={videoTitle}
 					videoFilename={videoFilename}
@@ -273,7 +272,10 @@ export default function CapCutInspector({
 					blackBgLayer={blackBgLayer}
 					initialOpen={true}
 				/>
+			</div>
 
+			{/* Content Area */}
+			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
 				{editMode === "auto" ? (
 					/* ⚡ AUTO MODE: 100% CLEAN, ZERO SLIDERS, ZERO CLUTTER */
 					<div className="flex flex-col gap-3">
