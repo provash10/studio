@@ -435,9 +435,20 @@ export default function CapCutPlayer({
 								? "21 / 9"
 								: "16 / 9",
 						height: "100%",
-						maxHeight: "100%",
-						maxWidth: "100%",
-						width: "auto",
+						maxHeight: "380px",
+						maxWidth:
+							aspectRatio === "21:9"
+								? "660px"
+								: aspectRatio === "16:9"
+								? "620px"
+								: aspectRatio === "4:3"
+								? "506px"
+								: aspectRatio === "1:1"
+								? "380px"
+								: aspectRatio === "3:4"
+								? "285px"
+								: "214px",
+						width: "100%",
 					}}
 				>
 					{/* The Solid Black Base Layer (black.jpg) */}

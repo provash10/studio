@@ -871,6 +871,9 @@ export default function CapCutStudio() {
 				</div>
 			</div>
 
+			{/* 3. Bottom Blank Area */}
+			<div className="h-[215px] shrink-0 bg-[#0e0f12] border-t border-[#202126]" />
+
 			{/* Export Result Modal with Documents/Studio/1. Title.mp4 Info */}
 			{exportResult && (
 				<div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
