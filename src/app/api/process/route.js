@@ -48,6 +48,7 @@ export async function POST(request) {
 			stickerPosition = { x: 85, y: 85 },
 			stickerScale = 1.0,
 			// Auto Captions (Subtitles)
+			fps = 30, // 30fps or 60fps
 			autoCaption = { enabled: false, style: "viral_yellow", segments: [], position: "bottom", scale: 1.0 },
 		} = data;
 
@@ -487,6 +488,8 @@ export async function POST(request) {
 			"23",
 			"-pix_fmt",
 			"yuv420p",
+			"-r",
+			Number(fps) === 60 ? "60" : "30",
 			"-shortest", // Stop encoding as soon as the shortest stream ends
 			"-t",
 			Math.ceil(targetDuration).toString(), // Absolute duration limit

@@ -136,6 +136,52 @@ export default function CapCutStudio() {
 	const [previewMode, setPreviewMode] = useState("raw"); // 'raw' or 'copyright_free'
 	const [exportResult, setExportResult] = useState(null);
 	const [errorMessage, setErrorMessage] = useState("");
+	const [exportFps, setExportFps] = useState(30); // 30 or 60
+	const [isGeneratingScript, setIsGeneratingScript] = useState(false);
+	const [batchQueue, setBatchQueue] = useState([]);
+	const [isBatchProcessing, setIsBatchProcessing] = useState(false);
+
+	// Open Documents/Studio Folder in Windows Explorer
+	const handleOpenFolder = async () => {
+		try {
+			await fetch("/api/open-folder", { method: "POST" });
+		} catch (err) {
+			console.error("Open folder error:", err);
+		}
+	};
+
+	// Re-generate AI Script on demand
+	const handleRegenerateScript = async () => {
+		if (!videoFilename) return;
+		setIsGeneratingScript(true);
+		try {
+			const sRes = await fetch("/api/ai/script", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					prompt: videoTitle || "Dramatic viral commentary of this scene",
+					language: selectedVoice.startsWith("bn-") ? "bn" : "en",
+					provider: "auto",
+					videoTitle,
+					videoFilename,
+					videoType,
+					duration: duration || 36,
+					videoSpeed,
+					trimStart: autoTrim40s ? trimStart : 0,
+					trimEnd: autoTrim40s ? trimEnd : 0,
+					cliffhangerHook: cliffhangerHook.enabled ? cliffhangerHook : null,
+				}),
+			});
+			const sData = await sRes.json();
+			if (sData.success && sData.script) {
+				setCurrentScript(sData.script);
+			}
+		} catch (e) {
+			console.warn("Regenerate script error:", e);
+		} finally {
+			setIsGeneratingScript(false);
+		}
+	};
 
 	// Generate Auto Captions (From Script or Video Commentary)
 	const handleGenerateAutoCaptions = async (optFile, optDur) => {
@@ -195,6 +241,165 @@ export default function CapCutStudio() {
 			handleGenerateAutoCaptions();
 		}
 	}, [videoFilename]);
+
+	// Batch / Bulk Video Upload Handler
+	const handleBatchUpload = (files) => {
+		if (!files || files.length === 0) return;
+		const newItems = Array.from(files).map((f) => ({
+			id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+			file: f,
+			name: f.name,
+			status: "waiting", // 'waiting', 'uploading', 'processing', 'done', 'error'
+			error: null,
+			url: null,
+		}));
+		setBatchQueue((prev) => [...prev, ...newItems]);
+	};
+
+	const handleRemoveBatchItem = (id) => {
+		setBatchQueue((prev) => prev.filter((item) => item.id !== id));
+	};
+
+	const handleClearBatchQueue = () => {
+		setBatchQueue([]);
+	};
+
+	// Process all videos in the batch queue sequentially
+	const handleProcessBatch = async () => {
+		if (batchQueue.length === 0 || isBatchProcessing) return;
+		setIsBatchProcessing(true);
+
+		for (let i = 0; i < batchQueue.length; i++) {
+			const item = batchQueue[i];
+			if (item.status === "done") continue;
+
+			// Update item status to uploading
+			setBatchQueue((prev) =>
+				prev.map((it) => (it.id === item.id ? { ...it, status: "uploading" } : it))
+			);
+
+			try {
+				// 1. Upload video
+				const formData = new FormData();
+				formData.append("file", item.file);
+				const upRes = await fetch("/api/upload", { method: "POST", body: formData });
+				const upData = await upRes.json();
+				if (!upData.success) throw new Error(upData.error || "Upload failed");
+
+				const bFilename = upData.filename;
+				const bDuration = upData.metadata?.duration || 30;
+
+				// Update item status to processing
+				setBatchQueue((prev) =>
+					prev.map((it) => (it.id === item.id ? { ...it, status: "processing" } : it))
+				);
+
+				// 2. Generate Vision script
+				let bScript = "";
+				try {
+					const sRes = await fetch("/api/ai/script", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							prompt: item.name,
+							language: selectedVoice.startsWith("bn-") ? "bn" : "en",
+							provider: "auto",
+							videoTitle: item.name,
+							videoFilename: bFilename,
+							videoType,
+							duration: bDuration,
+							videoSpeed: 1.0,
+							trimStart: 0,
+							trimEnd: bDuration,
+						}),
+					});
+					const sData = await sRes.json();
+					bScript = sData.script || "";
+				} catch {}
+
+				if (!bScript) {
+					bScript = selectedVoice.startsWith("bn-")
+						? "ভিডিওটির ক্লাইম্যাক্স মুহূর্ত লক্ষ্য করুন, যা ঘটবে তা সত্যিই অবিশ্বাস্য!"
+						: "Watch closely right now! You won't believe what happens next in this scene!";
+				}
+
+				// 3. Synthesize voice
+				let bVoiceFile = null;
+				let bCaptions = null;
+				try {
+					const ttsRes = await fetch("/api/ai/tts", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							text: bScript,
+							provider: voiceProvider,
+							voice: selectedVoice,
+							voiceId: selectedVoice,
+							rate: 1.0,
+						}),
+					});
+					const ttsData = await ttsRes.json();
+					if (ttsData.success && ttsData.fileName) {
+						bVoiceFile = ttsData.fileName;
+						if (ttsData.segments && ttsData.segments.length > 0) {
+							bCaptions = {
+								enabled: autoCaption.enabled,
+								segments: ttsData.segments,
+								style: autoCaption.style || "viral_yellow",
+							};
+						}
+					}
+				} catch {}
+
+				// 4. Render with FFmpeg
+				const procRes = await fetch("/api/process", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						filename: bFilename,
+						videoType,
+						aspectRatio,
+						resolution,
+						trim: { enabled: false, start: 0, end: bDuration },
+						autoCaption: bCaptions || { enabled: false, segments: [] },
+						mirror,
+						blackBgLayer,
+						videoScale,
+						applyZoom,
+						colorFilter,
+						brightness,
+						contrast,
+						saturation,
+						speedShift: false,
+						videoSpeed: 1.0,
+						muteOriginalAudio: true,
+						bgmEnabled: true,
+						bgmTrackName: bgmTrackName || "bg3.mp4",
+						bgmVolume: 0.12,
+						metadataClean: true,
+						voiceoverEnabled: Boolean(bVoiceFile),
+						voiceoverFileName: bVoiceFile,
+						voiceoverVolume: 1.4,
+						fps: exportFps,
+					}),
+				});
+				const procData = await procRes.json();
+				if (!procData.success) throw new Error(procData.error || "Rendering failed");
+
+				setBatchQueue((prev) =>
+					prev.map((it) =>
+						it.id === item.id ? { ...it, status: "done", url: procData.url, filename: procData.filename } : it
+					)
+				);
+			} catch (err) {
+				setBatchQueue((prev) =>
+					prev.map((it) => (it.id === item.id ? { ...it, status: "error", error: err.message } : it))
+				);
+			}
+		}
+
+		setIsBatchProcessing(false);
+	};
 
 	// Upload Video Handler
 	const handleFileUpload = async (file) => {
@@ -579,6 +784,7 @@ export default function CapCutStudio() {
 					voiceoverEnabled: Boolean(currentVoice),
 					voiceoverFileName: currentVoice,
 					voiceoverVolume: voiceoverVolume || 1.4,
+					fps: exportFps,
 					// Text Overlay
 					textOverlay,
 					showTextOverlay,
@@ -674,6 +880,7 @@ export default function CapCutStudio() {
 				setAspectRatio={handleAspectRatioChange}
 				videoType={videoType}
 				setVideoType={handleVideoTypeChange}
+				onOpenFolder={handleOpenFolder}
 			/>
 
 			{/* 2. CapCut Middle Workspace (3 Columns: Left Panel Expanded, Center Player, Right Panel Expanded) */}
@@ -682,6 +889,12 @@ export default function CapCutStudio() {
 				<div className="w-[410px] h-full shrink-0">
 					<CapCutMediaLibrary
 						onFileUpload={handleFileUpload}
+						batchQueue={batchQueue}
+						onBatchUpload={handleBatchUpload}
+						onRemoveBatchItem={handleRemoveBatchItem}
+						onClearBatchQueue={handleClearBatchQueue}
+						onProcessBatch={handleProcessBatch}
+						isBatchProcessing={isBatchProcessing}
 						onLoadSample={handleLoadSample}
 						onDeleteVideo={handleDeleteVideo}
 						onDeleteRendered={handleDeleteRendered}
@@ -869,6 +1082,15 @@ export default function CapCutStudio() {
 						processedVideoUrl={processedVideoUrl}
 						processedFilename={processedFilename}
 						blackBgLayer={blackBgLayer}
+						currentScript={currentScript}
+						setCurrentScript={setCurrentScript}
+						onRegenerateScript={handleRegenerateScript}
+						isGeneratingScript={isGeneratingScript}
+						autoCaption={autoCaption}
+						setAutoCaption={setAutoCaption}
+						exportFps={exportFps}
+						setExportFps={setExportFps}
+						onOpenFolder={handleOpenFolder}
 					/>
 				</div>
 			</div>
@@ -920,9 +1142,17 @@ export default function CapCutStudio() {
 							<button
 								type="button"
 								onClick={() => setExportResult(null)}
-								className="px-3.5 py-1.5 bg-[#25262c] text-slate-300 rounded text-xs font-semibold hover:bg-[#303238]"
+								className="px-3.5 py-1.5 bg-[#25262c] text-slate-300 rounded text-xs font-semibold hover:bg-[#303238] cursor-pointer"
 							>
 								Close
+							</button>
+							<button
+								type="button"
+								onClick={handleOpenFolder}
+								className="px-3.5 py-1.5 bg-[#191d26] text-[#00e5ff] rounded text-xs font-bold hover:bg-[#222834] flex items-center gap-1.5 border border-[#00e5ff]/40 shadow cursor-pointer"
+							>
+								<FolderOpen className="w-3.5 h-3.5" />
+								<span>Open in Folder</span>
 							</button>
 							<a
 								href={exportResult.url}

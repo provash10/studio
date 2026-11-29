@@ -10,6 +10,7 @@ import {
 	Upload,
 	Command,
 	LayoutGrid,
+	FolderOpen,
 } from "lucide-react";
 
 export default function CapCutTopNav({
@@ -23,6 +24,7 @@ export default function CapCutTopNav({
 	setAspectRatio,
 	videoType = "shorts",
 	setVideoType,
+	onOpenFolder,
 }) {
 	return (
 		<div className="h-10 bg-[#121316] border-b border-[#212328] px-3 flex items-center justify-between text-xs text-slate-300 select-none">
@@ -81,13 +83,15 @@ export default function CapCutTopNav({
 					<LayoutGrid className="w-3.5 h-3.5" />
 				</button>
 
-				{/* Shortcut Pill */}
+				{/* Output Folder Button */}
 				<button
 					type="button"
-					className="flex items-center gap-1 bg-[#1f2025] hover:bg-[#282a31] text-slate-300 px-2 py-1 rounded text-[11px] font-medium border border-[#2b2d35] transition-colors"
+					onClick={onOpenFolder}
+					title="Open Output Folder (Documents/Studio)"
+					className="flex items-center gap-1.5 bg-[#1a1c22] hover:bg-[#252832] text-slate-300 hover:text-[#00e5ff] px-2.5 py-1 rounded text-[11px] font-medium border border-[#2b2d35] transition-all cursor-pointer shadow-sm"
 				>
-					<Command className="w-3 h-3 text-slate-400" />
-					<span>Shortcut</span>
+					<FolderOpen className="w-3.5 h-3.5 text-[#00e5ff]" />
+					<span>Folder</span>
 				</button>
 
 				{/* The Real CapCut Cyan Export Button with Upload Tray Arrow */}

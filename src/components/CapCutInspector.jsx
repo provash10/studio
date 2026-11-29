@@ -21,6 +21,11 @@ import {
 	Layers,
 	ChevronDown,
 	Zap,
+	FileText,
+	RefreshCw,
+	FolderOpen,
+	Film,
+	Check,
 } from "lucide-react";
 import CapCutCompositionTracks from "./CapCutCompositionTracks";
 
@@ -75,6 +80,15 @@ export default function CapCutInspector({
 	processedVideoUrl = null,
 	processedFilename = null,
 	blackBgLayer = true,
+	currentScript = "",
+	setCurrentScript,
+	onRegenerateScript,
+	isGeneratingScript = false,
+	autoCaption,
+	setAutoCaption,
+	exportFps = 30,
+	setExportFps,
+	onOpenFolder,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -91,7 +105,6 @@ export default function CapCutInspector({
 	const [scriptText, setScriptText] = useState("");
 	const [selectedModel, setSelectedModel] = useState("auto");
 	const [selectedLanguage, setSelectedLanguage] = useState("bn");
-	const [isGeneratingScript, setIsGeneratingScript] = useState(false);
 
 	// ElevenLabs States
 	const [elevenApiKey, setElevenApiKey] = useState("");
@@ -219,127 +232,234 @@ export default function CapCutInspector({
 			{/* Content Area */}
 			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
 				<div className="flex flex-col gap-3">
-						<div className="p-4 bg-[#0a1612] border border-emerald-500/40 rounded-xl flex flex-col gap-3 shadow-lg">
-							<div className="flex items-center justify-between">
-								<div className="flex items-center gap-2 text-emerald-300 font-extrabold text-xs">
-									<span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400" />
-									<span>⚡ Auto Mode (All OK)</span>
-								</div>
-								<span className="bg-emerald-500/20 text-emerald-400 text-[10px] px-2 py-0.5 rounded-full font-bold border border-emerald-500/30">
-									Active
+					{/* 1. Quick Voice & Language Selection */}
+					<div className="bg-[#15171d] border border-[#272a34] rounded-xl p-3 flex flex-col gap-2.5 shadow-md">
+						<div className="flex items-center justify-between">
+							<div className="flex items-center gap-1.5 text-xs font-bold text-white">
+								<Volume2 className="w-3.5 h-3.5 text-[#00e5ff]" />
+								<span>AI Voice & Language</span>
+							</div>
+							<span className="text-[10px] text-[#00e5ff] font-mono bg-[#00e5ff]/10 px-1.5 py-0.5 rounded border border-[#00e5ff]/30">
+								{selectedVoice.startsWith("bn-") ? "🇧🇩 Bangla" : "🇺🇸 English"}
+							</span>
+						</div>
+
+						{/* Quick 1-Click Voice Badges */}
+						<div className="grid grid-cols-2 gap-1.5">
+							<button
+								type="button"
+								onClick={() => {
+									if (setSelectedVoice) setSelectedVoice("bn-BD-PradeepNeural");
+									if (setVoiceProvider) setVoiceProvider("edge");
+								}}
+								className={`px-2 py-1.5 rounded-lg text-[10.5px] font-bold text-left flex items-center gap-1.5 transition-all border ${
+									selectedVoice === "bn-BD-PradeepNeural"
+										? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+										: "bg-[#1a1d24] text-slate-300 border-[#2b2e38] hover:border-slate-500"
+								}`}
+							>
+								<span>🇧🇩</span>
+								<span className="truncate">প্রদীপ (Bangla M)</span>
+							</button>
+
+							<button
+								type="button"
+								onClick={() => {
+									if (setSelectedVoice) setSelectedVoice("bn-BD-NabanitaNeural");
+									if (setVoiceProvider) setVoiceProvider("edge");
+								}}
+								className={`px-2 py-1.5 rounded-lg text-[10.5px] font-bold text-left flex items-center gap-1.5 transition-all border ${
+									selectedVoice === "bn-BD-NabanitaNeural"
+										? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+										: "bg-[#1a1d24] text-slate-300 border-[#2b2e38] hover:border-slate-500"
+								}`}
+							>
+								<span>🇧🇩</span>
+								<span className="truncate">নবনিতা (Bangla F)</span>
+							</button>
+
+							<button
+								type="button"
+								onClick={() => {
+									if (setSelectedVoice) setSelectedVoice("en-US-ChristopherNeural");
+									if (setVoiceProvider) setVoiceProvider("edge");
+								}}
+								className={`px-2 py-1.5 rounded-lg text-[10.5px] font-bold text-left flex items-center gap-1.5 transition-all border ${
+									selectedVoice === "en-US-ChristopherNeural"
+										? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+										: "bg-[#1a1d24] text-slate-300 border-[#2b2e38] hover:border-slate-500"
+								}`}
+							>
+								<span>🇺🇸</span>
+								<span className="truncate">Christopher (Viral)</span>
+							</button>
+
+							<button
+								type="button"
+								onClick={() => {
+									if (setSelectedVoice) setSelectedVoice("en-US-JennyNeural");
+									if (setVoiceProvider) setVoiceProvider("edge");
+								}}
+								className={`px-2 py-1.5 rounded-lg text-[10.5px] font-bold text-left flex items-center gap-1.5 transition-all border ${
+									selectedVoice === "en-US-JennyNeural"
+										? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+										: "bg-[#1a1d24] text-slate-300 border-[#2b2e38] hover:border-slate-500"
+								}`}
+							>
+								<span>🇺🇸</span>
+								<span className="truncate">Jenny (Viral F)</span>
+							</button>
+						</div>
+
+						{/* Full Voice Dropdown */}
+						<select
+							value={selectedVoice}
+							onChange={(e) => {
+								const val = e.target.value;
+								if (setSelectedVoice) setSelectedVoice(val);
+								if (val.startsWith("bn-") || val.startsWith("en-") || val.startsWith("hi-")) {
+									if (setVoiceProvider) setVoiceProvider("edge");
+								} else if (val === "system-default") {
+									if (setVoiceProvider) setVoiceProvider("system");
+								} else {
+									if (setVoiceProvider) setVoiceProvider("elevenlabs");
+								}
+							}}
+							className="w-full bg-[#181a22] border border-[#2e313c] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#00e5ff] cursor-pointer"
+						>
+							<optgroup label="Free Edge-TTS Neural Voices">
+								<option value="bn-BD-PradeepNeural">🇧🇩 Bangla - Pradeep (ছেলে কণ্ঠ)</option>
+								<option value="bn-BD-NabanitaNeural">🇧🇩 Bangla - Nabanita (মেয়ে কণ্ঠ)</option>
+								<option value="en-US-ChristopherNeural">🇺🇸 English - Christopher (Viral Male - Default)</option>
+								<option value="en-US-JennyNeural">🇺🇸 English - Jenny (Viral Female)</option>
+								<option value="en-US-GuyNeural">🇺🇸 English - Guy (Deep Male)</option>
+								<option value="hi-IN-MadhurNeural">🇮🇳 Hindi - Madhur (Hindi Male)</option>
+							</optgroup>
+							<optgroup label="ElevenLabs Premium (Paid API Key)">
+								<option value="21m00Tcm4TlvDq8ikWAM">💎 Rachel (Natural)</option>
+								<option value="pNInz6obpgDQGcFmaJgB">💎 Adam (Deep Viral)</option>
+								<option value="ErXwobaYiN019PkySvjV">💎 Antoni (Storytelling)</option>
+							</optgroup>
+						</select>
+					</div>
+
+					{/* 2. AI Script Preview & Quick Edit */}
+					<div className="bg-[#15171d] border border-[#272a34] rounded-xl p-3 flex flex-col gap-2 shadow-md">
+						<div className="flex items-center justify-between">
+							<div className="flex items-center gap-1.5 text-xs font-bold text-white">
+								<FileText className="w-3.5 h-3.5 text-[#00e5ff]" />
+								<span>AI Script Preview & Edit</span>
+							</div>
+							<div className="flex items-center gap-2">
+								<span className="text-[10px] text-slate-400 font-mono">
+									{(currentScript || "").split(/\s+/).filter(Boolean).length} words
 								</span>
-							</div>
-
-							<p className="text-[11px] text-slate-300 leading-relaxed">
-								কোনো স্লাইডার বা অপশন ম্যানুয়ালি পরিবর্তন করার দরকার নেই। আপনি শুধু ভিডিও আপলোড করে প্লেয়ারের <strong className="text-[#00e5ff] font-bold">⚡ Create Video</strong> বাটনে ক্লিক করলেই স্বয়ংক্রিয়ভাবে ভিডিও তৈরি হয়ে যাবে।
-							</p>
-
-							<div className="bg-[#101f18] p-3 rounded-lg border border-emerald-500/30 flex flex-col gap-2 text-[10.5px]">
-								<span className="font-bold text-white text-[11px] pb-1 border-b border-emerald-500/20">
-									🛡️ স্বয়ংক্রিয়ভাবে অ্যাপ্লাই হবে:
-								</span>
-								<div className="grid grid-cols-1 gap-1.5 text-emerald-300">
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Solid Black Base Canvas [black.jpg]</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Video Scale & Centering (94% Framing)</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Safe 2% Zoom (Top Anchor Headroom)</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Horizontal Flip / Mirror Frame</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Cinematic Color Grading & Curves</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>100% Original Audio Muted</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Clean Looped BGM Mix</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>AI Script & Voiceover (ElevenLabs / Audio Studio)</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Metadata Wipe (-map_metadata -1)</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Fast 1.10x Pacing: Synchronized Video & Voice Speed Boost</span>
-									</div>
-									<div className="flex items-center gap-2">
-										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-										<span>Viral Auto Captions (Timed Subtitles Burned-In)</span>
-									</div>
-								</div>
-							</div>
-
-							{/* Quick Voice Selector right in Auto Mode */}
-							<div className="bg-[#121c17] p-2.5 rounded-lg border border-emerald-500/30 flex flex-col gap-1.5">
-								<div className="flex items-center justify-between text-[11px] font-bold text-white">
-									<div className="flex items-center gap-1.5">
-										<Volume2 className="w-3.5 h-3.5 text-[#00e5ff]" />
-										<span>ভয়েস ক্যারেক্টার সিলেক্ট করুন (m turbo Voices):</span>
-									</div>
-									<span className="text-[9.5px] text-emerald-400 font-mono">
-										{voiceProvider === "edge" ? "Free" : "Premium"}
-									</span>
-								</div>
-								<select
-									value={selectedVoice}
-									onChange={(e) => {
-										const val = e.target.value;
-										if (setSelectedVoice) setSelectedVoice(val);
-										if (val.startsWith("bn-") || val.startsWith("en-") || val.startsWith("hi-")) {
-											if (setVoiceProvider) setVoiceProvider("edge");
-										} else if (val === "system-default") {
-											if (setVoiceProvider) setVoiceProvider("system");
-										} else {
-											if (setVoiceProvider) setVoiceProvider("elevenlabs");
-										}
-									}}
-									className="w-full bg-[#182620] border border-emerald-500/40 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-[#00e5ff] cursor-pointer"
-								>
-									<optgroup label="Free AI Voice (Edge-TTS - m turbo ডিফল্ট)">
-										<option value="en-US-ChristopherNeural">🇺🇸 English - Christopher (ভাইরাল মেল - Default)</option>
-										<option value="bn-BD-PradeepNeural">🇧🇩 Bangla - Pradeep (ছেলে কণ্ঠ)</option>
-										<option value="bn-BD-NabanitaNeural">🇧🇩 Bangla - Nabanita (মেয়ে কণ্ঠ)</option>
-										<option value="en-US-JennyNeural">🇺🇸 English - Jenny (ভাইরাল ফিমেল)</option>
-										<option value="en-US-GuyNeural">🇺🇸 English - Guy (ডিপ মেল)</option>
-										<option value="hi-IN-MadhurNeural">🇮🇳 Hindi - Madhur (হিন্দি মেল)</option>
-									</optgroup>
-									<optgroup label="Premium AI Voice (ElevenLabs / Paid)">
-										<option value="21m00Tcm4TlvDq8ikWAM">💎 Rachel (শান্ত ও ন্যাচারাল)</option>
-										<option value="pNInz6obpgDQGcFmaJgB">💎 Adam (ভাইরাল ডিপ ভয়েস)</option>
-										<option value="ErXwobaYiN019PkySvjV">💎 Antoni (স্টোরিটেলিং)</option>
-										<option value="EXAVITQu4vr4xnSDxMaL">💎 Bella (এনার্জেটিক)</option>
-									</optgroup>
-								</select>
-							</div>
-
-							<div className="flex flex-col gap-2 pt-1">
 								<button
 									type="button"
-									onClick={() => setShowCustomScriptModal(true)}
-									className="py-2 px-3 bg-[#101b22] hover:bg-[#162530] text-[#00e5ff] border border-[#00e5ff]/50 rounded-lg text-[11px] font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow"
+									onClick={onRegenerateScript}
+									disabled={isGeneratingScript || !videoFilename}
+									title="Re-generate script using AI Video Vision"
+									className="p-1 rounded bg-[#1f222b] hover:bg-[#282d3a] text-slate-300 hover:text-[#00e5ff] transition-all disabled:opacity-40 cursor-pointer"
 								>
-									<Bot className="w-3.5 h-3.5 text-[#00e5ff]" />
-									<span>🎙️ নিজের স্ক্রিপ্ট লিখতে বা ElevenLabs API Key দিতে এখানে ক্লিক করুন</span>
+									<RefreshCw className={`w-3 h-3 ${isGeneratingScript ? "animate-spin text-[#00e5ff]" : ""}`} />
 								</button>
 							</div>
 						</div>
+
+						<textarea
+							rows={4}
+							value={currentScript}
+							onChange={(e) => setCurrentScript && setCurrentScript(e.target.value)}
+							placeholder={videoFilename ? "AI তৈরি করা স্ক্রিপ্ট এখানে সরাসরি এডিট করতে পারবেন..." : "ভিডিও আপলোড করলে AI স্বয়ংক্রিয়ভাবে স্ক্রিপ্ট লিখবে..."}
+							className="w-full bg-[#121318] border border-[#262832] focus:border-[#00e5ff]/60 rounded-lg p-2.5 text-[11px] text-slate-200 leading-relaxed resize-none focus:outline-none font-sans"
+						/>
+					</div>
+
+					{/* 3. Viral Subtitles & 60 FPS Export */}
+					<div className="bg-[#15171d] border border-[#272a34] rounded-xl p-3 flex flex-col gap-2.5 shadow-md">
+						<div className="flex items-center justify-between">
+							<span className="text-xs font-bold text-white flex items-center gap-1.5">
+								<Sparkles className="w-3.5 h-3.5 text-amber-400" />
+								<span>Viral Subtitle Style</span>
+							</span>
+							<button
+								type="button"
+								onClick={() => setAutoCaption && setAutoCaption(prev => ({ ...prev, enabled: !prev.enabled }))}
+								className={`text-[9.5px] px-2 py-0.5 rounded font-bold cursor-pointer transition-all ${
+									autoCaption?.enabled
+										? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+										: "bg-slate-800 text-slate-400 border border-slate-700"
+								}`}
+							>
+								{autoCaption?.enabled ? "Subtitles ON" : "Subtitles OFF"}
+							</button>
+						</div>
+
+						{/* Subtitle Style Pills */}
+						<div className="grid grid-cols-3 gap-1.5">
+							<button
+								type="button"
+								onClick={() => setAutoCaption && setAutoCaption(prev => ({ ...prev, style: "viral_yellow", enabled: true }))}
+								className={`py-1.5 px-1 rounded-lg text-[10px] font-bold text-center transition-all border cursor-pointer ${
+									autoCaption?.style === "viral_yellow"
+										? "bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-sm"
+										: "bg-[#191b22] text-slate-400 border-[#262832] hover:text-white"
+								}`}
+							>
+								<span>🟡 Hormozi</span>
+							</button>
+							<button
+								type="button"
+								onClick={() => setAutoCaption && setAutoCaption(prev => ({ ...prev, style: "typewriter_clean", enabled: true }))}
+								className={`py-1.5 px-1 rounded-lg text-[10px] font-bold text-center transition-all border cursor-pointer ${
+									autoCaption?.style === "typewriter_clean"
+										? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+										: "bg-[#191b22] text-slate-400 border-[#262832] hover:text-white"
+								}`}
+							>
+								<span>⚪ Clean</span>
+							</button>
+							<button
+								type="button"
+								onClick={() => setAutoCaption && setAutoCaption(prev => ({ ...prev, style: "neon_cyan", enabled: true }))}
+								className={`py-1.5 px-1 rounded-lg text-[10px] font-bold text-center transition-all border cursor-pointer ${
+									autoCaption?.style === "neon_cyan"
+										? "bg-cyan-500/20 text-cyan-300 border-cyan-500/60 shadow-sm"
+										: "bg-[#191b22] text-slate-400 border-[#262832] hover:text-white"
+								}`}
+							>
+								<span>💎 Neon</span>
+							</button>
+						</div>
+
+						{/* 60 FPS Export Toggle & Open Folder */}
+						<div className="pt-2 border-t border-[#232630] flex items-center justify-between gap-2">
+							<div className="flex items-center gap-1.5">
+								<span className="text-[10.5px] text-slate-300 font-semibold">Frame Rate:</span>
+								<button
+									type="button"
+									onClick={() => setExportFps && setExportFps(exportFps === 60 ? 30 : 60)}
+									className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer ${
+										exportFps === 60
+											? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-sm"
+											: "bg-[#1a1c24] text-slate-400 border-[#2b2d38]"
+									}`}
+								>
+									{exportFps === 60 ? "⚡ 60 FPS" : "30 FPS"}
+								</button>
+							</div>
+
+							<button
+								type="button"
+								onClick={onOpenFolder}
+								className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#191c24] hover:bg-[#232734] text-[#00e5ff] border border-[#00e5ff]/40 text-[10px] font-bold transition-all cursor-pointer shadow-sm"
+								title="Open Output Folder (Documents/Studio)"
+							>
+								<FolderOpen className="w-3 h-3 text-[#00e5ff]" />
+								<span>Open Folder</span>
+							</button>
+						</div>
+					</div>
 					</div>
 			</div>
 

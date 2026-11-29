@@ -554,18 +554,28 @@ export default function CapCutPlayer({
 						const customScale = Number(autoCaption.scale) || 1.0;
 						const renderedFontSize = Math.max(9, Math.round(11 * customScale));
 
+						const style = autoCaption.style || "viral_yellow";
+						const isYellow = style === "viral_yellow";
+						const isNeon = style === "neon_cyan";
+
 						return (
 							<div
-								className={`absolute left-1/2 -translate-x-1/2 z-30 select-none pointer-events-none text-center font-bold italic tracking-wide transition-all duration-75 max-w-[90%] whitespace-normal leading-tight bg-transparent border-0 shadow-none ${posClasses}`}
+								className={`absolute left-1/2 -translate-x-1/2 z-30 select-none pointer-events-none text-center font-black tracking-wide transition-all duration-75 max-w-[90%] whitespace-normal leading-tight bg-transparent border-0 shadow-none ${posClasses} ${
+									isYellow ? "uppercase" : "italic"
+								}`}
 								style={{
 									fontSize: `${renderedFontSize}px`,
-									color: "#ffffff",
-									textShadow: "0 1px 2px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.9)",
+									color: isYellow ? "#ffe600" : isNeon ? "#00e5ff" : "#ffffff",
+									textShadow: isYellow
+										? "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 6px rgba(0,0,0,0.9)"
+										: isNeon
+										? "0 0 10px rgba(0,229,255,0.8), 0 2px 4px rgba(0,0,0,0.9)"
+										: "0 1px 2px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.9)",
 								}}
 							>
 								<span>{typedText}</span>
 								{isTyping && (
-									<span className="inline-block w-[1.5px] h-[8px] bg-white/90 animate-pulse ml-0.5 align-middle" />
+									<span className={`inline-block w-[2px] h-[10px] ${isYellow ? "bg-[#ffe600]" : isNeon ? "bg-[#00e5ff]" : "bg-white"} animate-pulse ml-0.5 align-middle`} />
 								)}
 							</div>
 						);

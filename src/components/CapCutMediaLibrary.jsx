@@ -43,6 +43,12 @@ import CapCutCompositionTracks from "./CapCutCompositionTracks";
 
 export default function CapCutMediaLibrary({
 	onFileUpload,
+	batchQueue = [],
+	onBatchUpload,
+	onRemoveBatchItem,
+	onClearBatchQueue,
+	onProcessBatch,
+	isBatchProcessing = false,
 	onLoadSample,
 	onDeleteVideo,
 	onDeleteRendered,
@@ -420,7 +426,7 @@ export default function CapCutMediaLibrary({
 
 								<div className="flex-1 flex flex-col p-2.5 bg-[#141518] overflow-hidden">
 									<div className="flex items-center justify-between pb-2 border-b border-[#212328] gap-2 shrink-0">
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-1.5 flex-wrap">
 											<label className={`cursor-pointer ${isUploading ? "bg-[#161c24] border-[#00e5ff]/50 text-[#00e5ff]" : "bg-[#1f2127] hover:bg-[#282a32] text-slate-200 border-[#2f323c]"} px-3 py-1.5 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 transition-all shadow-sm`}>
 												{isUploading ? (
 													<Loader2 className="w-3.5 h-3.5 text-[#00e5ff] animate-spin" />
@@ -440,6 +446,27 @@ export default function CapCutMediaLibrary({
 														const f = e.target.files?.[0];
 														if (f && onFileUpload) {
 															onFileUpload(f);
+															e.target.value = "";
+														}
+													}}
+												/>
+											</label>
+
+											{/* Batch / Bulk Upload Button */}
+											<label className="cursor-pointer bg-[#151a24] hover:bg-[#1c2432] text-[#00e5ff] px-2.5 py-1.5 rounded-md text-[11px] font-bold border border-[#00e5ff]/40 flex items-center gap-1.5 transition-all shadow-sm">
+												<Layers className="w-3.5 h-3.5 text-[#00e5ff]" />
+												<span>+ Batch</span>
+												<input
+													type="file"
+													multiple
+													accept="video/*"
+													disabled={isBatchProcessing}
+													className="hidden"
+													onClick={(e) => { e.target.value = null; }}
+													onChange={(e) => {
+														const files = e.target.files;
+														if (files && files.length > 0 && onBatchUpload) {
+															onBatchUpload(files);
 															e.target.value = "";
 														}
 													}}
@@ -467,6 +494,98 @@ export default function CapCutMediaLibrary({
 											</div>
 										</div>
 									</div>
+
+									{/* Batch Processing Queue Card (When batch items are added) */}
+									{batchQueue.length > 0 && (
+										<div className="mt-2 p-2.5 bg-[#12161f] border border-[#00e5ff]/40 rounded-lg flex flex-col gap-2 shrink-0 shadow-md">
+											<div className="flex items-center justify-between">
+												<div className="flex items-center gap-1.5 text-[11px] font-bold text-white">
+													<Layers className="w-3.5 h-3.5 text-[#00e5ff]" />
+													<span>Batch Queue ({batchQueue.length})</span>
+												</div>
+												<button
+													type="button"
+													onClick={onClearBatchQueue}
+													disabled={isBatchProcessing}
+													className="text-[9.5px] text-slate-400 hover:text-red-400 transition-colors cursor-pointer"
+												>
+													Clear
+												</button>
+											</div>
+
+											{/* Queue Items List */}
+											<div className="max-h-24 overflow-y-auto flex flex-col gap-1 pr-1">
+												{batchQueue.map((item) => (
+													<div
+														key={item.id}
+														className="flex items-center justify-between bg-[#191e2b] px-2 py-1 rounded text-[10px] border border-[#232a3d]"
+													>
+														<span className="truncate max-w-[150px] text-slate-200 font-mono">
+															{item.name}
+														</span>
+														<div className="flex items-center gap-1.5 shrink-0">
+															{item.status === "waiting" && (
+																<span className="text-slate-400 bg-slate-800 px-1.5 py-0.2 rounded text-[9px]">
+																	Waiting
+																</span>
+															)}
+															{item.status === "uploading" && (
+																<span className="text-[#00e5ff] flex items-center gap-1 text-[9px] font-bold">
+																	<Loader2 className="w-2.5 h-2.5 animate-spin" />
+																	Uploading
+																</span>
+															)}
+															{item.status === "processing" && (
+																<span className="text-amber-400 flex items-center gap-1 text-[9px] font-bold">
+																	<Loader2 className="w-2.5 h-2.5 animate-spin" />
+																	Processing
+																</span>
+															)}
+															{item.status === "done" && (
+																<span className="text-emerald-400 font-bold text-[9px]">
+																	✓ Done
+																</span>
+															)}
+															{item.status === "error" && (
+																<span className="text-red-400 font-bold text-[9px]">
+																	✕ Error
+																</span>
+															)}
+															{!isBatchProcessing && (
+																<button
+																	type="button"
+																	onClick={() => onRemoveBatchItem && onRemoveBatchItem(item.id)}
+																	className="text-slate-500 hover:text-red-400 cursor-pointer ml-1"
+																>
+																	<X className="w-2.5 h-2.5" />
+																</button>
+															)}
+														</div>
+													</div>
+												))}
+											</div>
+
+											{/* Run Batch Button */}
+											<button
+												type="button"
+												onClick={onProcessBatch}
+												disabled={isBatchProcessing || batchQueue.every((it) => it.status === "done")}
+												className="w-full py-1.5 px-2 bg-gradient-to-r from-[#00e5ff] to-[#00b4d8] hover:brightness-110 text-black font-extrabold text-[11px] rounded flex items-center justify-center gap-1.5 shadow transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+											>
+												{isBatchProcessing ? (
+													<>
+														<Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+														<span>Processing Batch Videos...</span>
+													</>
+												) : (
+													<>
+														<Zap className="w-3.5 h-3.5 fill-black" />
+														<span>Process All in Batch ({batchQueue.filter(it => it.status !== "done").length})</span>
+													</>
+												)}
+											</button>
+										</div>
+									)}
 
 									<div className="flex-1 overflow-y-auto grid grid-cols-2 gap-2 pr-1 pt-2 content-start">
 										{uploadedVideo ? (
