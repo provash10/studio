@@ -10,10 +10,10 @@ import { CheckCircle2, Download, X, FolderOpen } from "lucide-react";
 
 export default function CapCutStudio() {
 	// Project State
-	const [videoFilename, setVideoFilename] = useState("1795707313112_1122_1_.mp4");
-	const [videoUrl, setVideoUrl] = useState("/uploads/1795707313112_1122_1_.mp4");
-	const [videoTitle, setVideoTitle] = useState("1122.mp4 (Parkour)");
-	const [duration, setDuration] = useState(45.58);
+	const [videoFilename, setVideoFilename] = useState(null);
+	const [videoUrl, setVideoUrl] = useState(null);
+	const [videoTitle, setVideoTitle] = useState("");
+	const [duration, setDuration] = useState(0);
 	const [currentTime, setCurrentTime] = useState(0);
 	const [seekTime, setSeekTime] = useState(null);
 	const [isUploading, setIsUploading] = useState(false);
@@ -132,9 +132,9 @@ export default function CapCutStudio() {
 	// Export / Process State
 	const [isExporting, setIsExporting] = useState(false);
 	const [isCreatingVideo, setIsCreatingVideo] = useState(false);
-	const [processedVideoUrl, setProcessedVideoUrl] = useState("/processed/2. 1795707313112_1122_1_.mp4");
-	const [processedFilename, setProcessedFilename] = useState("2. 1795707313112_1122_1_.mp4");
-	const [previewMode, setPreviewMode] = useState("copyright_free"); // 'raw' or 'copyright_free'
+	const [processedVideoUrl, setProcessedVideoUrl] = useState(null);
+	const [processedFilename, setProcessedFilename] = useState(null);
+	const [previewMode, setPreviewMode] = useState("raw"); // 'raw' or 'copyright_free'
 	const [exportResult, setExportResult] = useState(null);
 	const [errorMessage, setErrorMessage] = useState("");
 
@@ -435,6 +435,7 @@ export default function CapCutStudio() {
 			let currentVoice = shouldSynthesizeVoice ? null : voiceoverFileName;
 			let voiceActive = voiceoverEnabled;
 			let currentGeneratedScript = currentScript;
+			let captionPayload = { ...autoCaption };
 
 			// Automatically generate AI script & synthesize ElevenLabs/Edge-TTS voiceover
 			if (shouldSynthesizeVoice || !currentVoice) {
@@ -599,18 +600,20 @@ export default function CapCutStudio() {
 				setProcessedFilename(data.filename);
 				setPreviewMode("copyright_free");
 				setExportResult(data);
+				setCreatingStatus("✓ Complete / Done");
 				return data;
 			} else {
 				console.log("video creation returned an error");
 				setErrorMessage(data.error || "Processing failed");
+				setCreatingStatus("");
 				return null;
 			}
 		} catch (err) {
 			setErrorMessage(err.message);
+			setCreatingStatus("");
 			return null;
 		} finally {
 			setIsCreatingVideo(false);
-			setCreatingStatus("");
 		}
 	};
 
