@@ -74,6 +74,22 @@ namespace StudioApp
 
                 string userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StudioAppProfile");
 
+                // Kill any stale background browser processes holding StudioAppProfile so new window opens fresh
+                try
+                {
+                    ProcessStartInfo killOldBrowser = new ProcessStartInfo
+                    {
+                        FileName = "cmd.exe",
+                        Arguments = "/c wmic process where \"commandline like '%StudioAppProfile%' and name != 'wmic.exe'\" call terminate",
+                        CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden,
+                        UseShellExecute = false
+                    };
+                    Process kp = Process.Start(killOldBrowser);
+                    if (kp != null) kp.WaitForExit(2000);
+                }
+                catch { }
+
                 try
                 {
                     string cacheDir = Path.Combine(userDataDir, "Default", "Cache");
