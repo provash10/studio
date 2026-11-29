@@ -126,25 +126,26 @@ export function getASSForceStyle({
 	style = "typewriter_clean",
 	fontSize = 10,
 	position = "bottom",
+	marginV = 360,
 	bold = true,
 	italic = true,
 } = {}) {
 	// Font 8 compact scale
 	const fs = Math.max(8, Math.min(13, Number(fontSize) || 10));
-	let marginV = 135; // Safe vertical margin above playhead progress bar line
+	let effectiveMarginV = Number(marginV) || 360; // Positioned safely above play button & seekbar
 	let alignment = 2; // Bottom-center
 
 	if (position === "center") {
 		alignment = 5; // Mid-center
-		marginV = 0;
+		effectiveMarginV = 0;
 	} else if (position === "top") {
 		alignment = 8; // Top-center
-		marginV = 60;
+		effectiveMarginV = 100;
 	}
 
 	const boldFlag = bold ? 1 : 0;
 	const italicFlag = italic ? 1 : 0;
 
 	// Pure white text, NO background (&H00000000), NO box border (BorderStyle=1, minimal Outline=0.8 for crisp readability)
-	return `FontName=Arial,Bold=${boldFlag},Italic=${italicFlag},FontSize=${fs},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=0.8,Shadow=0.5,BackColour=&H00000000,Alignment=${alignment},MarginV=${marginV}`;
+	return `FontName=Arial,Bold=${boldFlag},Italic=${italicFlag},FontSize=${fs},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=0.8,Shadow=0.5,BackColour=&H00000000,Alignment=${alignment},MarginV=${effectiveMarginV}`;
 }
