@@ -5,6 +5,7 @@ import CapCutTopNav from "@/components/CapCutTopNav";
 import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
 import CapCutInspector from "@/components/CapCutInspector";
+import CapCutTimeline from "@/components/CapCutTimeline";
 import { CheckCircle2, Download, X, FolderOpen } from "lucide-react";
 
 export default function CapCutStudio() {
@@ -869,6 +870,23 @@ export default function CapCutStudio() {
 						blackBgLayer={blackBgLayer}
 					/>
 				</div>
+			</div>
+
+			{/* 3. CapCut Bottom Multi-Track Timeline */}
+			<div className="h-[215px] shrink-0">
+				<CapCutTimeline
+					duration={duration}
+					currentTime={currentTime}
+					onSeek={(time) => setSeekTime(time)}
+					videoTitle={videoTitle || "Rustic wooden..."}
+					blackBgLayer={blackBgLayer}
+					mirror={mirror}
+					setMirror={setMirror}
+					voiceoverFileName={voiceoverFileName}
+					bgmTrackName={bgmTrackName}
+					bgmEnabled={bgmEnabled}
+					onRecordMic={() => alert("Microphone live recording is ready!")}
+				/>
 			</div>
 
 			{/* Export Result Modal with Documents/Studio/1. Title.mp4 Info */}
