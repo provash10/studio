@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
 	ChevronDown,
 	Film,
@@ -25,9 +25,28 @@ export default function CapCutCompositionTracks({
 	bgmTrackName = "bg3.mp4",
 	bgmEnabled = true,
 	blackBgLayer = true,
-	initialOpen = true,
+	initialOpen = false,
 }) {
 	const [isOpen, setIsOpen] = useState(initialOpen);
+
+	useEffect(() => {
+		try {
+			const saved = localStorage.getItem("studio_tracks_open");
+			if (saved !== null) {
+				setIsOpen(saved === "true");
+			}
+		} catch {}
+	}, []);
+
+	const toggleOpen = () => {
+		setIsOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem("studio_tracks_open", String(next));
+			} catch {}
+			return next;
+		});
+	};
 
 	const formatCapCutTime = (seconds) => {
 		const safeSec = Math.max(0, Number(seconds) || 0);
@@ -59,8 +78,10 @@ export default function CapCutCompositionTracks({
 			{/* Accordion Header with Down Arrow */}
 			<button
 				type="button"
-				onClick={() => setIsOpen((prev) => !prev)}
-				className="w-full flex items-center justify-between px-3 py-2.5 bg-[#161a24] hover:bg-[#1c2230] border-b border-[#232b3a] transition-all cursor-pointer text-left group"
+				onClick={toggleOpen}
+				className={`w-full flex items-center justify-between px-3 py-2.5 bg-[#161a24] hover:bg-[#1c2230] transition-all cursor-pointer text-left group ${
+					isOpen ? "border-b border-[#232b3a]" : ""
+				}`}
 			>
 				<div className="flex items-center gap-2 min-w-0">
 					<div className="w-6 h-6 rounded bg-[#00e5ff]/20 flex items-center justify-center shrink-0 border border-[#00e5ff]/50 group-hover:bg-[#00e5ff]/30">
@@ -94,17 +115,19 @@ export default function CapCutCompositionTracks({
 						</span>
 					)}
 
-					{/* Prominent Large Down Arrow Button */}
+					{/* Prominent Clickable Show/Hide Pill Button */}
 					<div
-						className={`flex items-center gap-1 px-1.5 py-1 rounded bg-[#1e2535] border border-[#00e5ff]/40 text-[#00e5ff] font-mono text-[10px] font-bold transition-all group-hover:border-[#00e5ff] shadow-sm ${
-							isOpen ? "bg-[#00e5ff]/15" : ""
+						className={`flex items-center gap-1.5 px-2 py-1 rounded-md border font-mono text-[10.5px] font-bold transition-all shadow-sm ${
+							isOpen
+								? "bg-[#00e5ff]/20 border-[#00e5ff] text-[#00e5ff]"
+								: "bg-[#1e2535] border-[#00e5ff]/40 text-slate-200 group-hover:text-[#00e5ff] group-hover:border-[#00e5ff]"
 						}`}
-						title={isOpen ? "Click to Collapse tracks" : "Click to Expand tracks"}
+						title={isOpen ? "Click to Collapse (Hide)" : "Click to Expand (Show)"}
 					>
 						<span>{isOpen ? "Hide" : "Show"}</span>
 						<ChevronDown
-							className={`w-4 h-4 text-[#00e5ff] stroke-[3] transition-transform duration-200 ${
-								isOpen ? "rotate-0" : "-rotate-90 text-slate-400"
+							className={`w-3.5 h-3.5 stroke-[3] transition-transform duration-200 ${
+								isOpen ? "rotate-0 text-[#00e5ff]" : "-rotate-90 text-[#00e5ff]"
 							}`}
 						/>
 					</div>

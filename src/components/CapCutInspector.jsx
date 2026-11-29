@@ -225,7 +225,7 @@ export default function CapCutInspector({
 					bgmTrackName={bgmTrackName}
 					bgmEnabled={bgmEnabled}
 					blackBgLayer={blackBgLayer}
-					initialOpen={true}
+					initialOpen={false}
 				/>
 			</div>
 
