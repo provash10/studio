@@ -58,6 +58,7 @@ export default function CapCutPlayer({
 	bgmVolume = 0.25,
 	onGenerateVoice,
 	isGeneratingVoice = false,
+	videoSpeed = 1.0,
 	// New requested buttons & preview states
 	onCreateVideo,
 	isCreatingVideo = false,
@@ -188,8 +189,14 @@ export default function CapCutPlayer({
 
 		const curTime = videoRef.current ? videoRef.current.currentTime : 0;
 
+		const effectiveRate = Number(videoSpeed) || 1.0;
+		if (videoRef.current) {
+			videoRef.current.playbackRate = effectiveRate;
+		}
+
 		// 1. Synchronized Voiceover Audio
 		if (voiceAudioRef.current && voiceoverFileName && voiceoverEnabled) {
+			voiceAudioRef.current.playbackRate = effectiveRate;
 			if (shouldPlay) {
 				voiceAudioRef.current.currentTime = curTime;
 				voiceAudioRef.current.volume = 1.0;
@@ -201,6 +208,7 @@ export default function CapCutPlayer({
 
 		// 2. Synchronized BGM Audio (ducked under speech)
 		if (bgmAudioRef.current && bgmEnabled && bgmTrackName) {
+			bgmAudioRef.current.playbackRate = effectiveRate;
 			if (shouldPlay) {
 				if (bgmAudioRef.current.duration) {
 					bgmAudioRef.current.currentTime = curTime % bgmAudioRef.current.duration;
@@ -213,6 +221,14 @@ export default function CapCutPlayer({
 			}
 		}
 	};
+
+	// Keep audio and video playback rate in lockstep when videoSpeed setting changes
+	useEffect(() => {
+		const rate = Number(videoSpeed) || 1.0;
+		if (videoRef.current) videoRef.current.playbackRate = rate;
+		if (voiceAudioRef.current) voiceAudioRef.current.playbackRate = rate;
+		if (bgmAudioRef.current) bgmAudioRef.current.playbackRate = rate;
+	}, [videoSpeed]);
 
 	useEffect(() => {
 		if (videoRef.current && seekTime !== null) {
@@ -435,10 +451,10 @@ export default function CapCutPlayer({
 									if (videoRef.current && onTimeUpdate) {
 										onTimeUpdate(videoRef.current.currentTime);
 									}
-									// Keep voiceover locked in lock-step with video playback
+									// Keep voiceover locked in lock-step with video playback without jitter/stutter
 									if (videoRef.current && voiceAudioRef.current && !isCopyrightFreeActive && isPlaying) {
 										const diff = Math.abs(voiceAudioRef.current.currentTime - videoRef.current.currentTime);
-										if (diff > 0.15) {
+										if (diff > 0.45) {
 											voiceAudioRef.current.currentTime = videoRef.current.currentTime;
 										}
 									}

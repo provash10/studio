@@ -59,13 +59,14 @@ export async function POST(request) {
 		// 2. Full-duration text generation
 		const videoDuration = Math.round(Number(duration) || 36);
 		const availableSpeechTime = Math.max(3, videoDuration - 1.5);
-		const targetWords = Math.max(8, Math.round(availableSpeechTime * 2.35));
-		const minWords = Math.max(6, Math.round(availableSpeechTime * 2.0));
+		const wordsPerSec = language === "bn" ? 1.6 : 2.2;
+		const targetWords = Math.max(6, Math.round(availableSpeechTime * wordsPerSec));
+		const minWords = Math.max(4, Math.round(availableSpeechTime * (wordsPerSec * 0.85)));
 
 		const systemInstruction = `You are a viral YouTube commentary scriptwriter specializing in high-retention narration.
 CRITICAL DURATION RULE: The video is ${videoDuration} seconds long.
 You MUST write a voiceover narration that comfortably fits within the video duration (~${availableSpeechTime} seconds) without running past the end.
-TARGET WORDS: Around ${targetWords} words (minimum ${minWords} words, maximum ${Math.round(availableSpeechTime * 2.6)} words).
+TARGET WORDS: Around ${targetWords} words (minimum ${minWords} words, maximum ${Math.round(availableSpeechTime * (wordsPerSec * 1.05))} words).
 Language: ${language === "bn" ? "Bangla (natural viral commentary)" : "English (viral narration)"}.
 Output ONLY the clean spoken script words. No timestamps, no headers, no quotation marks.`;
 

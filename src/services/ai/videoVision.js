@@ -116,35 +116,38 @@ export async function extractKeyFrames(videoPath, customFrameCount = null, trimS
  * Builds dynamic multi-scene script for full video duration if AI is offline
  */
 function buildFullDurationFallbackScript({ duration, language, topic }) {
-	const wordsPerSec = 2.4;
+	const wordsPerSec = language === "bn" ? 1.6 : 2.2;
 	const availableSec = Math.max(3, (Number(duration) || 30) - 1.5);
 	const targetWords = Math.max(8, Math.round(availableSec * wordsPerSec));
+	const cleanTopic = topic && !topic.includes("1122") && !topic.includes(".mp4") ? topic : (language === "bn" ? "এই আকর্ষণীয় দৃশ্যটি" : "this compelling scene");
 
 	if (language === "bn") {
-		const bnSections = [
-			`ভিডিওটির শুরুতেই লক্ষ্য করুন কি অবিশ্বাস্য এক দৃশ্য ফুটে উঠছে! ${topic || "এই দৃশ্যটি"} প্রথম দেখায় নিতান্তই সাধারণ মনে হলেও কিছুক্ষণের মধ্যেই চরম উত্তেজনা সৃষ্টি হতে চলেছে। ট্রেনের ভেতরে যাত্রীরা নিশ্চিন্ত মনে বসে আছেন এবং বাইরের মনোরম দৃশ্য উপভোগ করছেন।`,
-			`ট্রেনটি যখন আঁকাবাঁকা রেললাইন ধরে দ্রুত গতিতে এগিয়ে চলে, তখন জানালার বাইরে প্রকৃতির রূপ ক্রমশ বদলে যেতে থাকে। যাত্রীদের দৈনন্দিন অভিব্যক্তি এবং ছোট ছোট মুহূর্তগুলো এই যাত্রাকে আরও বেশি জীবন্ত এবং আকর্ষণীয় করে তুলেছে।`,
-			`দীর্ঘ দূরত্বের ট্রেন ভ্রমণের ভেতরে এক অদ্ভুত মুগ্ধতা আর নস্টালজিয়া লুকিয়ে থাকে। কামরার শান্ত ও নিস্তব্ধ পরিবেশের সাথে দূরপাল্লার ট্রেনের অবিরাম চাকার ছন্দ এক মায়াবী পরিবেশ তৈরি করেছে।`,
-			`ঠিক এই মুহূর্তে দৃশ্যটি আরও গভীর ও রোমাঞ্চকর হয়ে ওঠে! দূর থেকে ভেসে আসা ট্রেনের হুইসেল আর দূরবর্তী দিগন্তের রূপ যেন সবাইকে কিছুক্ষণের জন্য হারিয়ে যেতে বাধ্য করে। প্রতিটি সেকেন্ডে নতুন কিছু দেখার এক তীব্র কৌতূহল জেগে ওঠে।`,
-			`যাত্রার শেষ ভাগে এসে দৃশ্যপট এক চমৎকার পরিণতিতে পৌঁছায়। আলো-ছায়ার অদ্ভুত খেলা আর ট্রেনের এই স্মরণীয় সফর দর্শকদের মনে এক গভীর দাগ কেটে যায়। শেষ সেকেন্ড পর্যন্ত এই আকর্ষণীয় ভিডিওটি উপভোগ করার মতো এক অনন্য মুহূর্ত!`,
+		const bnSentences = [
+			`ভিডিওটির শুরুতেই লক্ষ্য করুন কি অবিশ্বাস্য এক দৃশ্য ফুটে উঠছে!`,
+			`${cleanTopic} প্রথম দেখায় সাধারণ মনে হলেও কিছুক্ষণের মধ্যেই পুরো দৃশ্যপট জীবন্ত হয়ে ওঠে।`,
+			`প্রতিটি সেকেন্ডে উত্তেজনা ও আকর্ষণীয় মুহূর্ত ক্রমশ এগিয়ে চলেছে।`,
+			`ক্যামেরার প্রতিটি ফ্রেমে থাকা নিখুঁত ভিজ্যুয়াল দর্শকদের চোখ আটকে রাখতে বাধ্য করে।`,
+			`ঠিক এই মুহূর্তে দৃশ্যটি আরও আকর্ষণীয় ও রোমাঞ্চকর হয়ে ওঠে।`,
+			`শেষ সেকেন্ড পর্যন্ত প্রতিটি মুহূর্ত উপভোগ করার মতো এক অনন্য দৃশ্যপট!`,
 		];
-		let result = bnSections.join(" ");
+		let result = bnSentences.join(" ");
 		while (result.split(/\s+/).length < targetWords) {
-			result += ` এই অবিরাম ট্রাভেল অভিজ্ঞতার প্রতিটি মুহূর্তই যেন এক একটি জীবন্ত গল্প বলে যায়। এমন অসাধারণ জার্নি সত্যিই যেকোনো দর্শকের মন জয় করে নেওয়ার মতো!`;
+			result += ` পুরো ভিডিও জুড়েই যেন লুকিয়ে রয়েছে এক দারুণ চমক যা দর্শকদের শেষ পর্যন্ত ধরে রাখে।`;
 		}
 		return result;
 	}
 
-	const enSections = [
-		`Right from the opening seconds, we are drawn into an unforgettable journey as the scene unfolds. At first glance, ${topic || "this journey"} seems peaceful and calm, but there is an undeniable air of mystery and anticipation in the atmosphere. Passengers settle comfortably into their seats, taking in the serene surroundings as the journey begins.`,
-		`As the wheels roll rhythmically along the tracks, the landscape outside begins to blur into a beautiful tapestry of motion and nature. Inside the cabin, subtle glances and shared quiet moments create a truly authentic story that keeps our eyes glued to the screen. Every passing second reveals a new angle of this captivating atmosphere.`,
-		`There is something truly mesmerizing about long-distance travel captured like this. The gentle sway of the car, the warm light cutting across the interior, and the constant forward momentum evoke a deep sense of wanderlust and classic storytelling. You can genuinely feel the mood shifting as time moves forward.`,
-		`As we approach the middle of the voyage, the action and pacing steadily build. The camera captures intimate details—from the expressions of travelers to the dramatic turns outside the window—adding layers of curiosity to what will happen next. It is impossible to look away as the story steadily unfolds.`,
-		`In the final moments of this journey, everything culminates in a cinematic resolution. The scenery outside softens, the rhythm slows, and we are left with a lasting impression of this incredible experience. Make sure to watch closely until the very final second, because moments like this are truly one in a million!`,
+	const enSentences = [
+		`Right from the opening seconds, an incredible scene unfolds before our eyes!`,
+		`At first glance, ${cleanTopic} seems calm, but the energy quickly begins to build.`,
+		`With every passing second, the action becomes more engaging and impossible to look away from.`,
+		`Every frame captures vivid details and motion that keep you completely hooked.`,
+		`As we reach the climax, the momentum hits its absolute peak.`,
+		`Make sure to watch all the way to the final second to experience the full story!`,
 	];
-	let result = enSections.join(" ");
+	let result = enSentences.join(" ");
 	while (result.split(/\s+/).length < targetWords) {
-		result += ` The timeless charm of this journey continues to captivate, leaving viewers with a memorable reflection that lingers long after the video ends.`;
+		result += ` Every moment keeps viewers glued to the screen until the very final frame.`;
 	}
 	return result;
 }
@@ -179,7 +182,7 @@ export async function generateScriptWithVideoVision({
 	}
 
 	const isHookActive = Boolean(cliffhangerHook && cliffhangerHook.enabled);
-	const hookDuration = isHookActive ? Math.max(0.5, (Number(cliffhangerHook.end) || 43.0) - (Number(cliffhangerHook.start) || 40.5)) : 0;
+	const hookDuration = isHookActive ? Math.max(0.5, (Number(cliffhangerHook.end) || 3.0) - (Number(cliffhangerHook.start) || 0)) : 0;
 
 	const startTime = Math.max(0, Number(trimStart) || 0);
 	const endTime = (trimEnd && Number(trimEnd) > startTime) ? Math.min(probedDuration, Number(trimEnd)) : probedDuration;
@@ -187,52 +190,35 @@ export async function generateScriptWithVideoVision({
 	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
 	const effectiveDuration = Math.round((hookDuration + activeWindow) / speedFactor);
 
+	// Audio-to-video timing calculation:
+	// In Bangla, words are longer (1.6 wps). In English, natural speech is 2.2 wps.
+	const wordsPerSec = language === "bn" ? 1.6 : 2.2;
 	const availableSpeechSec = Math.max(3, effectiveDuration - 1.5);
-	const wordsPerSec = 2.35; // Natural speech tempo that comfortably finishes before video ends
-	const targetWords = Math.max(8, Math.round(availableSpeechSec * wordsPerSec));
-	const minWords = Math.max(6, Math.round(availableSpeechSec * 2.0));
-	const maxWords = Math.max(10, Math.round(availableSpeechSec * 2.6));
+	const targetWords = Math.max(6, Math.round(availableSpeechSec * wordsPerSec));
+	const minWords = Math.max(4, Math.round(availableSpeechSec * (wordsPerSec * 0.85)));
+	const maxWords = Math.max(8, Math.round(availableSpeechSec * (wordsPerSec * 1.05)));
 
-	const isLong = effectiveDuration > 60;
-	const promptText = `You are an expert viral video commentator and storyteller watching chronological scene frames from this video.
+	const promptText = `You are an expert viral video commentator and narrator watching chronological scene frames extracted from this video.
 
-CRITICAL FULL-VIDEO DURATION REQUIREMENT:
-The video is EXACTLY ${effectiveDuration} seconds long.
-Your voiceover MUST comfortably fit within the video duration (~${availableSpeechSec} seconds) without running past the end.
-TOTAL TARGET LENGTH: Around ${targetWords} spoken words (minimum ${minWords} words, maximum ${maxWords} words).
+CRITICAL TIMELINE & DURATION REQUIREMENT:
+- Exact total video duration: ${effectiveDuration} seconds.
+- Spoken narration duration: MUST comfortably finish within ~${availableSpeechSec} seconds (at least 1.5 seconds BEFORE video ends).
+- Target word count: EXACTLY around ${targetWords} spoken words (minimum ${minWords} words, maximum ${maxWords} words).
+- Language: ${language === "bn" ? "Natural, captivating Bangla viral commentary (প্রাকৃতিক আকর্ষণীয় বাংলা ধারাভাষ্য)" : "Energetic, engaging English viral commentary"}.
 
-${
-	isHookActive
-		? `ACTION CLIFFHANGER HOOK REQUIREMENT (First 2.5 - 3.0 seconds):
-The video begins with an extreme cliffhanger teaser clip featuring text "${cliffhangerHook.text || "WAIT FOR IT... 🔥"}" showing an insane rooftop flip high above the streets!
-YOUR OPENING SENTENCE MUST HOOK THE AUDIENCE IMMEDIATELY WITH THIS CLIFFHANGER (e.g. "Wait for it! Watch this unbelievable rooftop backflip! You won't believe what happens next...").
-Then immediately flow into the nonstop parkour compilation as every jump, roof climb, and flip escalates the adrenaline!`
-		: ""
-}
-
-STUNT COMPILATION PACING RULE:
-Intense stunts and action keep happening one after another in rapid succession all the way to the final second. Describe the ongoing flurry of actions and reactions continuously without prematurely calling an early final stunt!
-
-${
-	isLong
-		? `Structure your ${targetWords}-word narration in 4 chronological phases:
-- Phase 1 (0 to ${Math.round(effectiveDuration * 0.25)}s, ~${Math.round(targetWords * 0.25)} words): Opening hook, setting description, subject introduction.
-- Phase 2 (${Math.round(effectiveDuration * 0.25)}s to ${Math.round(effectiveDuration * 0.50)}s, ~${Math.round(targetWords * 0.25)} words): Action progression, high maneuvers, escalating excitement.
-- Phase 3 (${Math.round(effectiveDuration * 0.50)}s to ${Math.round(effectiveDuration * 0.75)}s, ~${Math.round(targetWords * 0.25)} words): Continuous rapid-fire stunts, crowd/viewer reaction, pure adrenaline.
-- Phase 4 (${Math.round(effectiveDuration * 0.75)}s to ${effectiveDuration}s, ~${Math.round(targetWords * 0.25)} words): Peak difficulty maneuvers, breathtaking execution, and final closing hype.`
-		: `Structure your narration continuously:
-- Opening Hook (first 3-5 seconds matching the very first scene${isHookActive ? " and cliffhanger teaser" : ""})
-- Rapid-fire stunts & thrilling movement (middle frames)
-- Relentless high-adrenaline actions (final third)
-- Closing hype right to the very last second.`
-}
-
-Language: ${language === "bn" ? "Natural, captivating Bangla viral commentary (প্রাকৃতিক আকর্ষণীয় ধারাভাষ্য)" : "Energetic, engaging English viral commentary"}.
+SCENE-MATCHING RULES (EXACT VISUAL ALIGNMENT):
+1. Carefully observe the REAL visual subjects, actions, colors, expressions, objects, and environment shown in the chronological frames.
+2. Tell a continuous, captivating story matching what is actually happening on screen from start to finish.
+3. DO NOT hallucinate or mention parkour, rooftop flips, trains, or stunts unless they are genuinely visible in the provided image frames!
+4. Match your sentences to the timeline:
+   - Beginning: Opening hook describing what starts the scene.
+   - Middle: The development, key actions, and details visible in the middle frames.
+   - Ending: The final resolution and satisfying conclusion.
 
 STRICT FORMAT RULES:
-- Output ONLY the clean spoken script words.
-- DO NOT include timestamps, scene labels, "Phase 1:", quotation marks, or markdown asterisks/headers.
-- Write every single sentence to be spoken smoothly aloud from start to finish.`;
+- Output ONLY the clean spoken words of the voiceover.
+- DO NOT output timestamps, frame labels, markdown headers, bullet points, or quotation marks.
+- Every sentence must be ready to be spoken aloud by text-to-speech.`;
 
 	const effectiveKey = apiKey || getGeminiApiKey();
 

@@ -47,13 +47,13 @@ export default function CapCutStudio() {
 	const [blackBgLayer, setBlackBgLayer] = useState(true); // black.jpg solid layer
 	const [videoScale, setVideoScale] = useState(94); // 94% scale
 	const [overlayChroma, setOverlayChroma] = useState(true);
-	const [autoTrim40s, setAutoTrim40s] = useState(true);
-	const [trimStart, setTrimStart] = useState(8.5);
-	const [trimEnd, setTrimEnd] = useState(45.58);
+	const [autoTrim40s, setAutoTrim40s] = useState(false);
+	const [trimStart, setTrimStart] = useState(0);
+	const [trimEnd, setTrimEnd] = useState(0);
 	const [cliffhangerHook, setCliffhangerHook] = useState({
-		enabled: true,
-		start: 40.5,
-		end: 43.0,
+		enabled: false,
+		start: 0,
+		end: 0,
 		text: "WAIT FOR IT... 🔥",
 	});
 
@@ -100,8 +100,8 @@ export default function CapCutStudio() {
 	const [voiceoverVolume, setVoiceoverVolume] = useState(1.4);
 	const [voiceProvider, setVoiceProvider] = useState("edge"); // 'edge' (free), 'elevenlabs' (paid), 'system'
 	const [selectedVoice, setSelectedVoice] = useState("en-US-ChristopherNeural");
-	const [voiceRate, setVoiceRate] = useState(1.10); // 1.10x speech rate matched to video speed
-	const [videoSpeed, setVideoSpeed] = useState(1.10); // 1.10x video speed boost
+	const [voiceRate, setVoiceRate] = useState(1.0); // 1.0x natural speech rate
+	const [videoSpeed, setVideoSpeed] = useState(1.0); // 1.0x natural video speed matched to voiceover
 	const [syncVoiceSpeed, setSyncVoiceSpeed] = useState(true);
 	const [creatingStatus, setCreatingStatus] = useState("");
 	const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
@@ -768,6 +768,7 @@ export default function CapCutStudio() {
 					<CapCutPlayer
 						videoUrl={videoUrl}
 						isUploading={isUploading}
+						videoSpeed={videoSpeed}
 						aspectRatio={aspectRatio}
 						setAspectRatio={handleAspectRatioChange}
 						mirror={mirror}

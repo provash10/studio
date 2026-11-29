@@ -444,18 +444,23 @@ export async function POST(request) {
 			audioMixLabels.push("[abgm]");
 		}
 
-		// (c) Voiceover Track (boosted for crisp and clear speech without pitch/speed distortion)
+		// (c) Voiceover Track (boosted for crisp and clear speech with exact video speed sync)
 		if (voiceInputIdx !== -1) {
 			const vVol = Number.parseFloat(voiceoverVolume) || 1.4;
-			filters.push(`[${voiceInputIdx}:a]volume=${vVol.toFixed(2)}[avoice]`);
-			audioMixLabels.push("[avoice]");
+			const vFilters = [`volume=${vVol.toFixed(2)}`];
+			if (effectiveSpeed !== 1.0) {
+				vFilters.push(`atempo=${effectiveSpeed.toFixed(3)}`);
+			}
+			filters.push(`[${voiceInputIdx}:a]${vFilters.join(",")}[avoice]`);
+			// Voice track is placed at the top of audio mix for primary clarity
+			audioMixLabels.unshift("[avoice]");
 		}
 
 		// Audio Mix Combine
 		let finalAudioLabel = "";
 		if (audioMixLabels.length > 1) {
 			filters.push(
-				`${audioMixLabels.join("")}amix=inputs=${audioMixLabels.length}:duration=first:dropout_transition=2[aout]`,
+				`${audioMixLabels.join("")}amix=inputs=${audioMixLabels.length}:duration=first:dropout_transition=0[aout]`,
 			);
 			finalAudioLabel = "[aout]";
 		} else if (audioMixLabels.length === 1) {
