@@ -13,10 +13,11 @@ export async function POST(req) {
 			bannerText = "ONE LIKE ❤️",
 			bannerColor = "#E11D48",
 			textColor = "#FFFFFF",
-			blinkInterval = 0.4,
+			blinkInterval = 0.70, // Default slow and smooth as requested
 			bannerHeight = 160,
 			fontSize = 64,
 			fps = 15,
+			animationMode = "bg_shake", // 'bg_shake' (default), 'bg_glow', 'bg_blink', 'full_blink'
 		} = data;
 
 		const processedDir = path.join(process.cwd(), "public", "processed");
@@ -69,7 +70,8 @@ export async function POST(req) {
 		const localDocPath = path.join(studioDocsDir, outFileName);
 
 		// Clamp interval and dimensions
-		const safeInterval = Math.max(0.15, Math.min(2.0, Number(blinkInterval) || 0.4));
+		const safeInterval = Math.max(0.2, Math.min(2.0, Number(blinkInterval) || 0.70));
+		const halfInterval = (safeInterval / 2).toFixed(3);
 		const safeFps = Math.max(10, Math.min(25, Number(fps) || 15));
 		const safeBannerHeight = Math.max(100, Math.min(250, Number(bannerHeight) || 160));
 		const imageHeight = 1080 - safeBannerHeight;
@@ -92,28 +94,97 @@ export async function POST(req) {
 			fontFilePath = "C\\:/Windows/Fonts/arialbd.ttf";
 		}
 
-		const ffmpegFilter = [
-			`[0:v]scale=1080:${imageHeight}:force_original_aspect_ratio=decrease,pad=1080:${imageHeight}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${safeFps},setsar=1[vimg]`,
-			`color=c=${cleanBannerColor}:s=1080x${safeBannerHeight}:d=${safeInterval}:r=${safeFps},drawtext=fontfile='${fontFilePath}':text='${safeText}':fontcolor=${cleanTextColor}:fontsize=${safeFontSize}:x='(w-text_w)/2':y='(h-text_h)/2'[vbanner]`,
-			`[vbanner][vimg]vstack=inputs=2[vframe]`,
-			`[1:v]fps=${safeFps},setsar=1[vblack]`,
-			`[vframe][vblack]concat=n=2:v=1:a=0,split[v1][v2]`,
-			`[v1]palettegen=stats_mode=full[pal]`,
-			`[v2][pal]paletteuse=dither=bayer:bayer_scale=3[vgif]`,
-		].join(";");
+		let ffmpegFilter = "";
+		let ffmpegArgs = [];
 
-		const ffmpegArgs = [
-			"-loop", "1",
-			"-t", String(safeInterval),
-			"-i", inputImagePath,
-			"-f", "lavfi",
-			"-i", `color=c=black:s=1080x1080:d=${safeInterval}:r=${safeFps}`,
-			"-filter_complex", ffmpegFilter,
-			"-map", "[vgif]",
-			"-loop", "0",
-			"-y",
-			outputGifPath,
-		];
+		if (animationMode === "bg_shake") {
+			// Mode 1: Background Shake (Image stays stable, background vibrates/shakes back and forth)
+			ffmpegFilter = [
+				`[0:v]scale=1080:${imageHeight}:force_original_aspect_ratio=decrease,pad=1080:${imageHeight}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${safeFps},setsar=1[v1]`,
+				`[1:v]scale=1115:${imageHeight + 30},crop=1080:${imageHeight}:(in_w-out_w)/2:(in_h-out_h)/2,fps=${safeFps},setsar=1[v2]`,
+				`color=c=${cleanBannerColor}:s=1080x${safeBannerHeight}:d=${safeInterval}:r=${safeFps},drawtext=fontfile='${fontFilePath}':text='${safeText}':fontcolor=${cleanTextColor}:fontsize=${safeFontSize}:x='(w-text_w)/2':y='(h-text_h)/2'[vbanner]`,
+				`[v1][v2]concat=n=2:v=1:a=0[vimgs]`,
+				`[vbanner][vimgs]vstack=inputs=2[vframe]`,
+				`[vframe]split[p1][p2]`,
+				`[p1]palettegen=stats_mode=full[pal]`,
+				`[p2][pal]paletteuse=dither=bayer:bayer_scale=3[vgif]`,
+			].join(";");
+
+			ffmpegArgs = [
+				"-loop", "1", "-t", halfInterval, "-i", inputImagePath,
+				"-loop", "1", "-t", halfInterval, "-i", inputImagePath,
+				"-filter_complex", ffmpegFilter,
+				"-map", "[vgif]",
+				"-loop", "0",
+				"-y",
+				outputGifPath,
+			];
+		} else if (animationMode === "bg_glow") {
+			// Mode 2: Background Glow (Image stays stable, background glows & pulses with celestial brightness)
+			ffmpegFilter = [
+				`[0:v]scale=1080:${imageHeight}:force_original_aspect_ratio=decrease,pad=1080:${imageHeight}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${safeFps},setsar=1[v1]`,
+				`[1:v]scale=1080:${imageHeight}:force_original_aspect_ratio=decrease,pad=1080:${imageHeight}:(ow-iw)/2:(oh-ih)/2:color=black,eq=brightness=0.16:contrast=1.15:saturation=1.25,fps=${safeFps},setsar=1[v2]`,
+				`color=c=${cleanBannerColor}:s=1080x${safeBannerHeight}:d=${safeInterval}:r=${safeFps},drawtext=fontfile='${fontFilePath}':text='${safeText}':fontcolor=${cleanTextColor}:fontsize=${safeFontSize}:x='(w-text_w)/2':y='(h-text_h)/2'[vbanner]`,
+				`[v1][v2]concat=n=2:v=1:a=0[vimgs]`,
+				`[vbanner][vimgs]vstack=inputs=2[vframe]`,
+				`[vframe]split[p1][p2]`,
+				`[p1]palettegen=stats_mode=full[pal]`,
+				`[p2][pal]paletteuse=dither=bayer:bayer_scale=3[vgif]`,
+			].join(";");
+
+			ffmpegArgs = [
+				"-loop", "1", "-t", halfInterval, "-i", inputImagePath,
+				"-loop", "1", "-t", halfInterval, "-i", inputImagePath,
+				"-filter_complex", ffmpegFilter,
+				"-map", "[vgif]",
+				"-loop", "0",
+				"-y",
+				outputGifPath,
+			];
+		} else if (animationMode === "bg_blink") {
+			// Mode 3: Background Flash (Banner stays 100% visible, only image area blinks to black)
+			ffmpegFilter = [
+				`[0:v]scale=1080:${imageHeight}:force_original_aspect_ratio=decrease,pad=1080:${imageHeight}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${safeFps},setsar=1[v1]`,
+				`[1:v]scale=1080:${imageHeight}:force_original_aspect_ratio=decrease,pad=1080:${imageHeight}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${safeFps},setsar=1[v2]`,
+				`color=c=${cleanBannerColor}:s=1080x${safeBannerHeight}:d=${safeInterval}:r=${safeFps},drawtext=fontfile='${fontFilePath}':text='${safeText}':fontcolor=${cleanTextColor}:fontsize=${safeFontSize}:x='(w-text_w)/2':y='(h-text_h)/2'[vbanner]`,
+				`[v1][v2]concat=n=2:v=1:a=0[vimgs]`,
+				`[vbanner][vimgs]vstack=inputs=2[vframe]`,
+				`[vframe]split[p1][p2]`,
+				`[p1]palettegen=stats_mode=full[pal]`,
+				`[p2][pal]paletteuse=dither=bayer:bayer_scale=3[vgif]`,
+			].join(";");
+
+			ffmpegArgs = [
+				"-loop", "1", "-t", halfInterval, "-i", inputImagePath,
+				"-f", "lavfi", "-i", `color=c=black:s=1080x${imageHeight}:d=${halfInterval}:r=${safeFps}`,
+				"-filter_complex", ffmpegFilter,
+				"-map", "[vgif]",
+				"-loop", "0",
+				"-y",
+				outputGifPath,
+			];
+		} else {
+			// Mode 4: Full Blink (Classic full card to black blink)
+			ffmpegFilter = [
+				`[0:v]scale=1080:${imageHeight}:force_original_aspect_ratio=decrease,pad=1080:${imageHeight}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${safeFps},setsar=1[vimg]`,
+				`color=c=${cleanBannerColor}:s=1080x${safeBannerHeight}:d=${safeInterval}:r=${safeFps},drawtext=fontfile='${fontFilePath}':text='${safeText}':fontcolor=${cleanTextColor}:fontsize=${safeFontSize}:x='(w-text_w)/2':y='(h-text_h)/2'[vbanner]`,
+				`[vbanner][vimg]vstack=inputs=2[vframe]`,
+				`[1:v]fps=${safeFps},setsar=1[vblack]`,
+				`[vframe][vblack]concat=n=2:v=1:a=0,split[v1][v2]`,
+				`[v1]palettegen=stats_mode=full[pal]`,
+				`[v2][pal]paletteuse=dither=bayer:bayer_scale=3[vgif]`,
+			].join(";");
+
+			ffmpegArgs = [
+				"-loop", "1", "-t", halfInterval, "-i", inputImagePath,
+				"-f", "lavfi", "-i", `color=c=black:s=1080x1080:d=${halfInterval}:r=${safeFps}`,
+				"-filter_complex", ffmpegFilter,
+				"-map", "[vgif]",
+				"-loop", "0",
+				"-y",
+				outputGifPath,
+			];
+		}
 
 		console.log("Running Community GIF FFmpeg command:", ffmpegArgs.join(" "));
 

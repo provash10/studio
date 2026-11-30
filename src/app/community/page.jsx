@@ -34,15 +34,16 @@ export default function CommunityGifPage() {
 	const [bannerText, setBannerText] = useState("ONE LIKE ❤️");
 	const [bannerColor, setBannerColor] = useState("#E11D48");
 	const [textColor, setTextColor] = useState("#FFFFFF");
-	const [blinkInterval, setBlinkInterval] = useState(0.4);
+	const [blinkInterval, setBlinkInterval] = useState(0.70); // Default slow and smooth as requested
+	const [animationMode, setAnimationMode] = useState("bg_shake"); // 'bg_shake', 'bg_glow', 'bg_blink', 'full_blink'
 	const [bannerHeight, setBannerHeight] = useState(160);
 	const [fontSize, setFontSize] = useState(64);
 	const [channelName, setChannelName] = useState("Arena Live puzzle t7");
 	const [postCaption, setPostCaption] = useState("✝️🙏 Love you Jesus ✝️✝️");
 
-	// Live Preview State (Simulated Real-time Blink)
+	// Live Preview State (Simulated Real-time Vibration / Blink)
 	const [isPlayingPreview, setIsPlayingPreview] = useState(true);
-	const [previewFlashState, setPreviewFlashState] = useState("visible"); // 'visible' or 'black'
+	const [previewFlashState, setPreviewFlashState] = useState("visible"); // 'visible' or 'alt'
 
 	// Generation State
 	const [isGenerating, setIsGenerating] = useState(false);
@@ -52,17 +53,17 @@ export default function CommunityGifPage() {
 
 	const fileInputRef = useRef(null);
 
-	// Live blinking loop in preview
+	// Live animation loop in preview (half of interval in each state)
 	useEffect(() => {
 		if (!isPlayingPreview) {
 			setPreviewFlashState("visible");
 			return;
 		}
 
-		const intervalMs = Math.max(150, Math.round(blinkInterval * 1000));
+		const halfIntervalMs = Math.max(100, Math.round((blinkInterval * 1000) / 2));
 		const timer = setInterval(() => {
-			setPreviewFlashState((prev) => (prev === "visible" ? "black" : "visible"));
-		}, intervalMs);
+			setPreviewFlashState((prev) => (prev === "visible" ? "alt" : "visible"));
+		}, halfIntervalMs);
 
 		return () => clearInterval(timer);
 	}, [isPlayingPreview, blinkInterval]);
@@ -123,6 +124,7 @@ export default function CommunityGifPage() {
 					bannerHeight,
 					fontSize,
 					fps: 15,
+					animationMode,
 				}),
 			});
 
@@ -316,58 +318,139 @@ export default function CommunityGifPage() {
 							</div>
 						</div>
 
-						{/* 4. Blinking Speed & Strobe Interval */}
+						{/* 4. Animation Mode Selector (Shake / Glow / Flash / Full) */}
+						<div className="flex flex-col gap-2.5 bg-[#17181d] p-3 rounded-xl border border-[#262830]">
+							<div className="flex items-center justify-between">
+								<span className="font-bold text-slate-200 text-[11px] flex items-center gap-1.5">
+									<Layers className="w-3.5 h-3.5 text-[#00e5ff]" />
+									<span>Animation Effect</span>
+								</span>
+								<span className="text-[9.5px] font-mono text-[#00e5ff] font-bold">
+									{animationMode === "bg_shake" && "🌀 BG Shake"}
+									{animationMode === "bg_glow" && "✨ BG Glow"}
+									{animationMode === "bg_blink" && "🖤 BG Flash"}
+									{animationMode === "full_blink" && "⚡ Full Blink"}
+								</span>
+							</div>
+
+							<div className="grid grid-cols-2 gap-2">
+								<button
+									type="button"
+									onClick={() => setAnimationMode("bg_shake")}
+									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
+										animationMode === "bg_shake"
+											? "bg-[#00e5ff]/15 text-white border-[#00e5ff]/60 shadow-sm"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
+									}`}
+								>
+									<span className="font-bold text-[10.5px] text-[#00e5ff]">🌀 BG Shake (কাঁপা)</span>
+									<span className="text-[9px] text-slate-400 leading-tight">ছবি ঠিক থাকবে, পেছনের ব্যাকগ্রাউন্ড কাঁপবে</span>
+								</button>
+
+								<button
+									type="button"
+									onClick={() => setAnimationMode("bg_glow")}
+									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
+										animationMode === "bg_glow"
+											? "bg-amber-500/15 text-white border-amber-500/60 shadow-sm"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
+									}`}
+								>
+									<span className="font-bold text-[10.5px] text-amber-300">✨ BG Glow (পালস)</span>
+									<span className="text-[9px] text-slate-400 leading-tight">ব্যাকগ্রাউন্ডে উজ্জ্বল আলোর স্পন্দন</span>
+								</button>
+
+								<button
+									type="button"
+									onClick={() => setAnimationMode("bg_blink")}
+									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
+										animationMode === "bg_blink"
+											? "bg-rose-500/15 text-white border-rose-500/60 shadow-sm"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
+									}`}
+								>
+									<span className="font-bold text-[10.5px] text-rose-300">🖤 BG Flash (ফ্ল্যাশ)</span>
+									<span className="text-[9px] text-slate-400 leading-tight">ব্যানার থাকবে, ছবি ব্লিঙ্ক করবে</span>
+								</button>
+
+								<button
+									type="button"
+									onClick={() => setAnimationMode("full_blink")}
+									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
+										animationMode === "full_blink"
+											? "bg-emerald-500/15 text-white border-emerald-500/60 shadow-sm"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
+									}`}
+								>
+									<span className="font-bold text-[10.5px] text-emerald-300">⚡ Full Blink (ক্লাসিক)</span>
+									<span className="text-[9px] text-slate-400 leading-tight">ব্যানার ও ছবি একসাথে ব্লিঙ্ক করবে</span>
+								</button>
+							</div>
+						</div>
+
+						{/* 5. Speed (Interval) */}
 						<div className="flex flex-col gap-2.5 bg-[#17181d] p-3 rounded-xl border border-[#262830]">
 							<div className="flex items-center justify-between">
 								<span className="font-bold text-slate-200 text-[11px] flex items-center gap-1.5">
 									<Zap className="w-3.5 h-3.5 text-amber-400" />
-									<span>Blinking Speed (Interval)</span>
+									<span>Speed (Interval)</span>
 								</span>
 								<span className="text-[10px] font-mono text-[#00e5ff] font-bold">
-									{blinkInterval.toFixed(2)}s
+									{blinkInterval.toFixed(2)}s {blinkInterval >= 0.7 ? "🌟 Slow & Smooth" : ""}
 								</span>
 							</div>
 
-							<div className="grid grid-cols-3 gap-1.5">
+							<div className="grid grid-cols-4 gap-1">
 								<button
 									type="button"
-									onClick={() => setBlinkInterval(0.25)}
-									className={`py-1.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-										blinkInterval === 0.25
-											? "bg-amber-500/20 text-amber-300 border-amber-500/60"
+									onClick={() => setBlinkInterval(0.70)}
+									className={`py-1.5 rounded-lg text-[9.5px] font-bold border transition-all cursor-pointer ${
+										blinkInterval === 0.70
+											? "bg-cyan-500/20 text-cyan-300 border-cyan-500/60 shadow-sm"
 											: "bg-[#20222a] text-slate-400 border-[#2f323e]"
 									}`}
 								>
-									⚡ Fast (0.25s)
+									🌟 Slow (0.70s)
 								</button>
 								<button
 									type="button"
-									onClick={() => setBlinkInterval(0.4)}
-									className={`py-1.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-										blinkInterval === 0.4
+									onClick={() => setBlinkInterval(0.90)}
+									className={`py-1.5 rounded-lg text-[9.5px] font-bold border transition-all cursor-pointer ${
+										blinkInterval === 0.90
+											? "bg-indigo-500/20 text-indigo-300 border-indigo-500/60"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e]"
+									}`}
+								>
+									⏳ Very (0.90s)
+								</button>
+								<button
+									type="button"
+									onClick={() => setBlinkInterval(0.50)}
+									className={`py-1.5 rounded-lg text-[9.5px] font-bold border transition-all cursor-pointer ${
+										blinkInterval === 0.50
 											? "bg-emerald-500/20 text-emerald-300 border-emerald-500/60"
 											: "bg-[#20222a] text-slate-400 border-[#2f323e]"
 									}`}
 								>
-									🌟 Normal (0.4s)
+									⚡ Med (0.50s)
 								</button>
 								<button
 									type="button"
-									onClick={() => setBlinkInterval(0.6)}
-									className={`py-1.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-										blinkInterval === 0.6
-											? "bg-cyan-500/20 text-cyan-300 border-cyan-500/60"
+									onClick={() => setBlinkInterval(0.35)}
+									className={`py-1.5 rounded-lg text-[9.5px] font-bold border transition-all cursor-pointer ${
+										blinkInterval === 0.35
+											? "bg-amber-500/20 text-amber-300 border-amber-500/60"
 											: "bg-[#20222a] text-slate-400 border-[#2f323e]"
 									}`}
 								>
-									⏳ Slow (0.6s)
+									🚀 Fast (0.35s)
 								</button>
 							</div>
 
 							<input
 								type="range"
-								min={0.15}
-								max={1.0}
+								min={0.20}
+								max={1.20}
 								step={0.05}
 								value={blinkInterval}
 								onChange={(e) => setBlinkInterval(Number(e.target.value))}
@@ -441,15 +524,17 @@ export default function CommunityGifPage() {
 									className="w-full h-full object-cover"
 								/>
 							) : (
-								/* Live CSS Simulated Blink */
+								/* Live CSS Simulated Animation */
 								<div
-									className={`w-full h-full flex flex-col transition-opacity duration-75 ${
-										previewFlashState === "black" ? "opacity-0" : "opacity-100"
-									}`}
+									className={`w-full h-full flex flex-col ${
+										animationMode === "full_blink" && isPlayingPreview && previewFlashState === "alt"
+											? "opacity-0"
+											: "opacity-100"
+									} transition-opacity duration-75`}
 								>
-									{/* Top Banner */}
+									{/* Top Banner - Completely fixed & solid */}
 									<div
-										className="w-full flex items-center justify-center font-extrabold shadow-md shrink-0 px-2"
+										className="w-full flex items-center justify-center font-extrabold shadow-md shrink-0 px-2 z-10"
 										style={{
 											backgroundColor: bannerColor,
 											color: textColor,
@@ -463,12 +548,30 @@ export default function CommunityGifPage() {
 									</div>
 
 									{/* Image Below Banner */}
-									<div className="flex-1 w-full bg-black flex items-center justify-center overflow-hidden">
+									<div className="flex-1 w-full bg-black flex items-center justify-center overflow-hidden relative">
 										{imageUrl ? (
 											<img
 												src={imageUrl}
 												alt="Community Preview"
-												className="w-full h-full object-contain"
+												className="w-full h-full object-contain select-none"
+												style={{
+													// BG Shake Effect (Image stays intact, background shakes/trembles slightly)
+													transform:
+														animationMode === "bg_shake" && isPlayingPreview && previewFlashState === "alt"
+															? "scale(1.035) translate(-2px, 2px)"
+															: "scale(1.0) translate(0px, 0px)",
+													// BG Glow Effect
+													filter:
+														animationMode === "bg_glow" && isPlayingPreview && previewFlashState === "alt"
+															? "brightness(1.25) contrast(1.15) saturate(1.2)"
+															: "none",
+													// BG Flash (only image area blinks)
+													opacity:
+														animationMode === "bg_blink" && isPlayingPreview && previewFlashState === "alt"
+															? 0
+															: 1,
+													transition: "transform 140ms ease-in-out, filter 180ms ease-in-out, opacity 60ms ease-in-out",
+												}}
 											/>
 										) : (
 											<div className="text-slate-500 text-xs">No image selected</div>
@@ -479,8 +582,15 @@ export default function CommunityGifPage() {
 
 							{/* Live Simulation Indicator Pill */}
 							{!generatedGif && isPlayingPreview && (
-								<div className="absolute bottom-2 right-2 z-10 pointer-events-none bg-black/70 border border-white/20 px-2 py-0.5 rounded text-[8.5px] font-mono text-emerald-400 font-bold backdrop-blur-sm">
-									⚡ {blinkInterval}s BLINK LOOP
+								<div className="absolute bottom-2 right-2 z-10 pointer-events-none bg-black/75 border border-white/20 px-2 py-0.5 rounded text-[8.5px] font-mono text-[#00e5ff] font-bold backdrop-blur-sm flex items-center gap-1">
+									<span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+									<span>
+										{animationMode === "bg_shake" && "🌀 BG SHAKE (SLOW)"}
+										{animationMode === "bg_glow" && "✨ BG GLOW"}
+										{animationMode === "bg_blink" && "🖤 BG FLASH"}
+										{animationMode === "full_blink" && "⚡ FULL BLINK"}
+										{" • "}{blinkInterval}s
+									</span>
 								</div>
 							)}
 						</div>
@@ -584,7 +694,7 @@ export default function CommunityGifPage() {
 							</span>
 							<p className="text-slate-300 leading-relaxed text-[10.5px]">
 								YouTube অ্যাপের হোম ফিড এবং কমিউনিটি ট্যাবে GIF ছবিগুলো স্বয়ংক্রিয়ভাবে চলতে (Auto-Play) থাকে।
-								ব্ল্যাক স্ক্রিন ব্লিঙ্কিং ব্যবহারকারীর চোখে সরাসরি আকর্ষণ তৈরি করে, যার ফলে মিলিয়ন মিলিয়ন ভিউ ও লাইক পাওয়া যায়।
+								ছবি ঠিক রেখে ব্যাকগ্রাউন্ডে কাঁপুনি (BG Shake) অথবা আলোর ঝলকানি দর্শনার্থীদের চোখে দ্রুত ক্যাচ করে এবং প্রচুর লাইক ও সাবস্ক্রাইব নিয়ে আসে।
 							</p>
 						</div>
 
