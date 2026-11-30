@@ -101,7 +101,7 @@ function createOffscreen(w: number, h: number): HTMLCanvasElement | OffscreenCan
   return c;
 }
 
-// Draw subject image with true feathered border cutout & optional dark background removal
+// Draw subject image preserving its exact natural shape, filling the frame from border to border
 export function drawSubject(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   image: CanvasImageSource,
@@ -111,32 +111,19 @@ export function drawSubject(
 ) {
   const originX = settings.originX ?? 0.5;
   const originY = settings.originY ?? 0.48;
-  const subjectScale = settings.subjectScale ?? 0.85;
   const glowSize = settings.glowSize ?? 50;
   const glowColor = settings.glowColor ?? '#ffffff';
-  const featherEdge = settings.featherEdge ?? true;
   const removeDarkBg = settings.removeDarkBg ?? true;
   const lumaThreshold = (settings.lumaThreshold ?? 35) * 2.55;
-  const featherRadius = (settings.featherRadius ?? 80) / 100;
 
-  const imgW = (image as any).videoWidth || (image as any).naturalWidth || (image as any).width || canvasWidth;
-  const imgH = (image as any).videoHeight || (image as any).naturalHeight || (image as any).height || canvasHeight;
-
-  // Calculate scaled dimensions to fit well inside canvas
-  const maxW = canvasWidth * subjectScale;
-  const maxH = canvasHeight * subjectScale;
-  const scale = Math.min(maxW / imgW, maxH / imgH);
-  const dw = Math.max(1, Math.ceil(imgW * scale));
-  const dh = Math.max(1, Math.ceil(imgH * scale));
-
+  const dw = canvasWidth;
+  const dh = canvasHeight;
   const cx = canvasWidth * originX;
   const cy = canvasHeight * originY;
-  const dx = Math.round(cx - dw / 2);
-  const dy = Math.round(cy - dh / 2);
 
   ctx.save();
 
-  // Draw soft luminous halo directly behind subject
+  // Draw soft luminous halo directly behind subject inside the image
   if (glowSize > 0) {
     const glowRadius = Math.max(dw, dh) * 0.55 * (glowSize / 50);
     const radGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, glowRadius);
@@ -151,8 +138,8 @@ export function drawSubject(
     ctx.fill();
   }
 
-  // Check if we already have a cached processed cutout for this scale/settings
-  const cacheKey = `_cache_${dw}_${dh}_${featherEdge}_${removeDarkBg}_${Math.round(lumaThreshold)}_${Math.round(featherRadius * 100)}`;
+  // Check if we already have a cached processed image for this scale/settings
+  const cacheKey = `_cache_${dw}_${dh}_${removeDarkBg}_${Math.round(lumaThreshold)}`;
   let subjectCanvas = (image as any)[cacheKey];
 
   if (!subjectCanvas) {
@@ -160,9 +147,10 @@ export function drawSubject(
     const offCtx = offCanvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
 
     if (offCtx) {
+      // Draw image filling the frame border-to-border exactly as provided
       offCtx.drawImage(image, 0, 0, dw, dh);
 
-      // 1. Remove Dark / Black Image Background so rays shine through the image's background
+      // Remove Dark / Black Image Background so rays shine through the background of the image
       if (removeDarkBg) {
         try {
           const imgData = offCtx.getImageData(0, 0, dw, dh);
@@ -180,44 +168,20 @@ export function drawSubject(
         }
       }
 
-      // 2. Feather Box Edges completely using soft radial mask to eliminate the rectangular box
-      if (featherEdge) {
-        offCtx.save();
-        offCtx.globalCompositeOperation = 'destination-in';
-        const grad = offCtx.createRadialGradient(
-          dw / 2,
-          dh * 0.48,
-          Math.min(dw, dh) * 0.18,
-          dw / 2,
-          dh * 0.48,
-          Math.min(dw, dh) * 0.52 * featherRadius
-        );
-        grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
-        grad.addColorStop(0.7, 'rgba(0, 0, 0, 0.95)');
-        grad.addColorStop(0.92, 'rgba(0, 0, 0, 0.4)');
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-        offCtx.fillStyle = grad;
-        offCtx.fillRect(0, 0, dw, dh);
-        offCtx.restore();
-      }
-
       subjectCanvas = offCanvas;
       (image as any)[cacheKey] = offCanvas;
     }
   }
 
-  // Render processed subject
+  // Render original rectangular image onto canvas
   const renderTarget = subjectCanvas || image;
-  if (featherEdge) {
-    ctx.save();
+  ctx.save();
+  if (glowSize > 0) {
     ctx.shadowColor = glowColor || 'rgba(255, 255, 255, 0.8)';
     ctx.shadowBlur = Math.min(25, glowSize * 0.4);
-    ctx.drawImage(renderTarget, dx, dy, dw, dh);
-    ctx.restore();
-  } else {
-    ctx.drawImage(renderTarget, dx, dy, dw, dh);
   }
+  ctx.drawImage(renderTarget, 0, 0, dw, dh);
+  ctx.restore();
 
   ctx.restore();
 }

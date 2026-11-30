@@ -84,6 +84,23 @@ export default function GifStudio() {
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  // Calculate canvas dimensions dynamically based on image's natural aspect ratio
+  const imgW = loadedImage?.naturalWidth || 512;
+  const imgH = loadedImage?.naturalHeight || 512;
+  const aspect = imgW / imgH;
+
+  let canvasW = settings.size;
+  let canvasH = settings.size;
+  if (aspect >= 1) {
+    canvasW = settings.size;
+    canvasH = Math.round(settings.size / aspect);
+  } else {
+    canvasH = settings.size;
+    canvasW = Math.round(settings.size * aspect);
+  }
+  canvasW = Math.max(64, canvasW - (canvasW % 2));
+  canvasH = Math.max(64, canvasH - (canvasH % 2));
+
   // Load image element
   useEffect(() => {
     const img = new Image();
@@ -441,7 +458,7 @@ export default function GifStudio() {
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span className="font-medium text-slate-200">Live Canvas 2D Preview</span>
               <span className="font-mono text-[10px] text-slate-500">
-                ({settings.size}x{settings.size}px @ {settings.fps}fps)
+                ({canvasW}x{canvasH}px @ {settings.fps}fps • Natural Aspect)
               </span>
             </div>
 
@@ -461,12 +478,15 @@ export default function GifStudio() {
             </button>
           </div>
 
-          {/* Canvas Preview Container (Square Aspect) */}
-          <div className="relative w-full max-w-[440px] aspect-square rounded-xl overflow-hidden border border-[#262936] bg-black shadow-2xl flex items-center justify-center">
+          {/* Canvas Preview Container (Natural Image Aspect Ratio, Strict Border) */}
+          <div
+            className="relative w-full max-w-[440px] max-h-[460px] rounded-xl overflow-hidden border-2 border-[#363b4e] bg-black shadow-2xl flex items-center justify-center"
+            style={{ aspectRatio: `${canvasW} / ${canvasH}` }}
+          >
             <canvas
               ref={canvasRef}
-              width={settings.size}
-              height={settings.size}
+              width={canvasW}
+              height={canvasH}
               className="w-full h-full object-contain"
             />
           </div>
@@ -678,12 +698,12 @@ export default function GifStudio() {
                 />
               </div>
 
-              {/* Edge Feathering & Background Cutout Controls (No More Box) */}
+              {/* Natural Image Shape & Background Blend Controls */}
               <div className="bg-[#181a24] p-2.5 rounded-lg border border-[#2b2f3e] space-y-2 mt-2">
                 <div className="text-[11px] font-bold text-slate-200 flex items-center justify-between">
-                  <span>Image Box Blending</span>
+                  <span>Image Frame & Background Blend</span>
                   <span className="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-mono">
-                    NO BOX EDGES
+                    ORIGINAL BORDER
                   </span>
                 </div>
 
@@ -694,32 +714,22 @@ export default function GifStudio() {
                     onChange={(e) => setSettings({ ...settings, removeDarkBg: e.target.checked })}
                     className="rounded accent-rose-500"
                   />
-                  <span>Cut Dark Background (Rays behind subject)</span>
+                  <span>Cut Dark Background (Rays appear behind subject)</span>
                 </label>
 
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={settings.featherEdge}
-                    onChange={(e) => setSettings({ ...settings, featherEdge: e.target.checked })}
-                    className="rounded accent-rose-500"
-                  />
-                  <span>Soft Vignette Feather (Smooth corners)</span>
-                </label>
-
-                {settings.featherEdge && (
+                {settings.removeDarkBg && (
                   <div>
                     <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-                      <span>Feather Radius</span>
-                      <span className="font-mono text-rose-400">{settings.featherRadius}%</span>
+                      <span>Cutout Sensitivity (Threshold)</span>
+                      <span className="font-mono text-rose-400">{settings.lumaThreshold}%</span>
                     </div>
                     <input
                       type="range"
-                      min="30"
-                      max="100"
-                      step="5"
-                      value={settings.featherRadius}
-                      onChange={(e) => setSettings({ ...settings, featherRadius: Number(e.target.value) })}
+                      min="10"
+                      max="70"
+                      step="2"
+                      value={settings.lumaThreshold}
+                      onChange={(e) => setSettings({ ...settings, lumaThreshold: Number(e.target.value) })}
                       className="w-full accent-rose-500"
                     />
                   </div>

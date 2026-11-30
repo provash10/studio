@@ -20,6 +20,12 @@ export const rainbowBurstEffect: EffectModule = {
     const cx = width * settings.originX;
     const cy = height * settings.originY;
 
+    ctx.save();
+    // Confine all rendering strictly inside the image's own border
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+
     // 1. Draw Background
     renderBackground(ctx, width, height, settings, image);
 
@@ -98,5 +104,6 @@ export const rainbowBurstEffect: EffectModule = {
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
+    ctx.restore();
   },
 };

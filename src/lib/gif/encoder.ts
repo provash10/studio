@@ -21,8 +21,20 @@ export async function exportGif(
   settings: EffectSettings,
   onProgress?: (p: ExportProgress) => void
 ): Promise<ExportResult> {
-  const width = settings.size;
-  const height = settings.size;
+  const imgW = image.naturalWidth || image.width || settings.size;
+  const imgH = image.naturalHeight || image.height || settings.size;
+  const aspect = imgW / imgH;
+  let width = settings.size;
+  let height = settings.size;
+  if (aspect >= 1) {
+    width = settings.size;
+    height = Math.round(settings.size / aspect);
+  } else {
+    height = settings.size;
+    width = Math.round(settings.size * aspect);
+  }
+  width = Math.max(64, width - (width % 2));
+  height = Math.max(64, height - (height % 2));
   const totalFrames = Math.max(10, Math.round(settings.duration * settings.fps));
   const offscreen = document.createElement('canvas');
   offscreen.width = width;
