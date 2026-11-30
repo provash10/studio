@@ -46,42 +46,25 @@ export default function CapCutTopNav({
 		{ name: "Main Menu", path: "/", icon: "🎬" },
 		{ name: "ASMR", path: "/asmr", icon: "🎧" },
 		{ name: "Magic", path: "/magic", icon: "🪄" },
+		{ name: "Community GIF", path: "/community", icon: "🖼️" },
 	];
 
 	return (
 		<div className="h-10 bg-[#121316] border-b border-[#212328] px-3 flex items-center justify-between text-xs text-slate-300 select-none">
-			{/* Left: CapCut Geometric Logo, Menu & Auto Saved Indicator */}
+			{/* Left: Menu Dropdown & Auto Saved Indicator */}
 			<div className="flex items-center gap-2.5">
-				{/* CapCut Logo Icon */}
-				<Link href="/" className="flex items-center gap-1.5 cursor-pointer">
-					<svg
-						className="w-5 h-5 text-white"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2.5"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-					>
-						<polygon points="5 3 19 12 5 21 5 3" fill="white" />
-						<polygon points="19 3 5 12 19 21 19 3" fill="white" opacity="0.4" />
-					</svg>
-					<span className="font-extrabold text-[13px] tracking-tight text-white">
-						CapCut
-					</span>
-				</Link>
-
-				{/* Menu Pill Dropdown */}
+				{/* Menu Dropdown Button (Replaces CapCut Word) */}
 				<div className="relative" ref={menuRef}>
 					<button
 						type="button"
 						onClick={() => setIsMenuOpen((prev) => !prev)}
-						className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-all cursor-pointer ${
+						className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-[11.5px] font-bold border transition-all cursor-pointer ${
 							isMenuOpen
-								? "bg-[#282a31] text-[#00e5ff] border-[#00e5ff]/50 shadow-sm shadow-cyan-500/20"
-								: "bg-[#1f2025] hover:bg-[#282a31] text-slate-200 border-[#2b2d35]"
+								? "bg-[#282a31] text-[#00e5ff] border-[#00e5ff]/60 shadow-md shadow-cyan-500/20"
+								: "bg-[#1c1e24] hover:bg-[#252831] text-white border-[#2e313d]"
 						}`}
 					>
+						<LayoutGrid className="w-3.5 h-3.5 text-[#00e5ff]" />
 						<span>Menu</span>
 						<ChevronDown
 							className={`w-3 h-3 transition-transform duration-200 ${
