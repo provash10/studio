@@ -21,27 +21,27 @@ import {
 	ThumbsUp,
 	MessageSquare,
 	Share2,
-	Eye,
+	Sun,
+	Flame,
+	Cross,
 } from "lucide-react";
 
 export default function CommunityGifPage() {
-	// Project & Upload State
-	const [imageFilename, setImageFilename] = useState("sample_jesus.jpg");
-	const [imageUrl, setImageUrl] = useState("/community/sample_jesus.jpg");
+	// Project & Upload State (Default to the new divine aura image)
+	const [imageFilename, setImageFilename] = useState("divine_jesus_aura.jpg");
+	const [imageUrl, setImageUrl] = useState("/community/divine_jesus_aura.jpg");
 	const [isUploading, setIsUploading] = useState(false);
 
 	// Banner & Customization State
 	const [bannerText, setBannerText] = useState("ONE LIKE ❤️");
 	const [bannerColor, setBannerColor] = useState("#E11D48");
 	const [textColor, setTextColor] = useState("#FFFFFF");
-	const [blinkInterval, setBlinkInterval] = useState(0.70); // Default slow and smooth as requested
-	const [animationMode, setAnimationMode] = useState("bg_shake"); // 'bg_shake', 'bg_glow', 'bg_blink', 'full_blink'
+	const [blinkInterval, setBlinkInterval] = useState(0.70); // Default slow and smooth
+	const [animationMode, setAnimationMode] = useState("bg_rainbow_sparks"); // 'bg_rainbow_sparks' (default), 'bg_divine_rays', 'bg_celestial_beams', 'bg_shake', 'full_blink'
 	const [bannerHeight, setBannerHeight] = useState(160);
 	const [fontSize, setFontSize] = useState(64);
-	const [channelName, setChannelName] = useState("Arena Live puzzle t7");
-	const [postCaption, setPostCaption] = useState("✝️🙏 Love you Jesus ✝️✝️");
 
-	// Live Preview State (Simulated Real-time Vibration / Blink)
+	// Live Preview State (Simulated Real-time Rays & Aura)
 	const [isPlayingPreview, setIsPlayingPreview] = useState(true);
 	const [previewFlashState, setPreviewFlashState] = useState("visible"); // 'visible' or 'alt'
 
@@ -53,7 +53,7 @@ export default function CommunityGifPage() {
 
 	const fileInputRef = useRef(null);
 
-	// Live animation loop in preview (half of interval in each state)
+	// Live animation loop in preview
 	useEffect(() => {
 		if (!isPlayingPreview) {
 			setPreviewFlashState("visible");
@@ -106,7 +106,7 @@ export default function CommunityGifPage() {
 		}
 	};
 
-	// Generate YouTube Community Looping GIF via FFmpeg
+	// Generate YouTube Community Looping GIF via Python & FFmpeg
 	const handleGenerateGif = async () => {
 		setIsGenerating(true);
 		setErrorMessage("");
@@ -123,7 +123,7 @@ export default function CommunityGifPage() {
 					blinkInterval,
 					bannerHeight,
 					fontSize,
-					fps: 15,
+					fps: 12,
 					animationMode,
 				}),
 			});
@@ -186,12 +186,12 @@ export default function CommunityGifPage() {
 
 			{/* Main Workspace (3 Columns) */}
 			<div className="flex-1 flex overflow-hidden">
-				{/* 1. Left Panel: Image & Banner Customizer (380px) */}
+				{/* 1. Left Panel: Customizer (380px) */}
 				<div className="w-[380px] h-full shrink-0 border-r border-[#212328] bg-[#121316] flex flex-col overflow-y-auto">
 					<div className="p-3 border-b border-[#212328] flex items-center justify-between">
 						<span className="font-bold text-white text-xs flex items-center gap-1.5">
 							<Sliders className="w-4 h-4 text-[#00e5ff]" />
-							<span>GIF Settings & Banner</span>
+							<span>GIF Settings & Rays</span>
 						</span>
 						<span className="text-[10px] font-mono text-[#00e5ff] bg-[#00e5ff]/10 px-2 py-0.5 rounded border border-[#00e5ff]/30 font-bold">
 							1:1 Square (1080x1080)
@@ -206,14 +206,14 @@ export default function CommunityGifPage() {
 								<span>Photo / Image Selection</span>
 							</span>
 
-							<div className="grid grid-cols-2 gap-2">
+							<div className="grid grid-cols-4 gap-1.5">
 								<button
 									type="button"
 									onClick={() => fileInputRef.current?.click()}
-									className="py-2 px-2.5 rounded-lg bg-[#20222a] hover:bg-[#282b35] text-slate-200 font-semibold text-[10.5px] border border-[#2f323e] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+									className="py-2 px-1 rounded-lg bg-[#20222a] hover:bg-[#282b35] text-slate-200 font-semibold text-[9.5px] border border-[#2f323e] flex items-center justify-center gap-1 transition-all cursor-pointer"
 								>
-									<Upload className="w-3.5 h-3.5 text-[#00e5ff]" />
-									<span>+ Upload Photo</span>
+									<Upload className="w-3 h-3 text-[#00e5ff]" />
+									<span>Upload</span>
 								</button>
 								<input
 									ref={fileInputRef}
@@ -228,17 +228,49 @@ export default function CommunityGifPage() {
 								<button
 									type="button"
 									onClick={() => {
+										setImageFilename("divine_jesus_aura.jpg");
+										setImageUrl("/community/divine_jesus_aura.jpg");
+										setGeneratedGif(null);
+									}}
+									className={`py-2 px-1 rounded-lg text-[9.5px] font-semibold border flex items-center justify-center gap-0.5 transition-all cursor-pointer ${
+										imageFilename === "divine_jesus_aura.jpg"
+											? "bg-[#00e5ff]/15 text-[#00e5ff] border-[#00e5ff]/50"
+											: "bg-[#20222a] hover:bg-[#282b35] text-slate-300 border-[#2f323e]"
+									}`}
+								>
+									<span>✨ Aura</span>
+								</button>
+
+								<button
+									type="button"
+									onClick={() => {
+										setImageFilename("sacred_heart_jesus.jpg");
+										setImageUrl("/community/sacred_heart_jesus.jpg");
+										setGeneratedGif(null);
+									}}
+									className={`py-2 px-1 rounded-lg text-[9.5px] font-semibold border flex items-center justify-center gap-0.5 transition-all cursor-pointer ${
+										imageFilename === "sacred_heart_jesus.jpg"
+											? "bg-rose-500/15 text-rose-300 border-rose-500/50"
+											: "bg-[#20222a] hover:bg-[#282b35] text-slate-300 border-[#2f323e]"
+									}`}
+								>
+									<span>💖 Heart</span>
+								</button>
+
+								<button
+									type="button"
+									onClick={() => {
 										setImageFilename("sample_jesus.jpg");
 										setImageUrl("/community/sample_jesus.jpg");
 										setGeneratedGif(null);
 									}}
-									className={`py-2 px-2.5 rounded-lg text-[10.5px] font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+									className={`py-2 px-1 rounded-lg text-[9.5px] font-semibold border flex items-center justify-center gap-0.5 transition-all cursor-pointer ${
 										imageFilename === "sample_jesus.jpg"
 											? "bg-[#00e5ff]/15 text-[#00e5ff] border-[#00e5ff]/50"
 											: "bg-[#20222a] hover:bg-[#282b35] text-slate-300 border-[#2f323e]"
 									}`}
 								>
-									<span>✨ Viral Sample</span>
+									<span>✝️ Classic</span>
 								</button>
 							</div>
 
@@ -250,7 +282,7 @@ export default function CommunityGifPage() {
 							)}
 						</div>
 
-						{/* 2. Banner Text Input & Presets */}
+						{/* 2. Top Banner Text Input & Presets */}
 						<div className="flex flex-col gap-2.5 bg-[#17181d] p-3 rounded-xl border border-[#262830]">
 							<div className="flex items-center justify-between">
 								<span className="font-bold text-slate-200 text-[11px] flex items-center gap-1.5">
@@ -318,72 +350,92 @@ export default function CommunityGifPage() {
 							</div>
 						</div>
 
-						{/* 4. Animation Mode Selector (Shake / Glow / Flash / Full) */}
+						{/* 4. Divine Rays & Aura Animation Modes */}
 						<div className="flex flex-col gap-2.5 bg-[#17181d] p-3 rounded-xl border border-[#262830]">
 							<div className="flex items-center justify-between">
 								<span className="font-bold text-slate-200 text-[11px] flex items-center gap-1.5">
-									<Layers className="w-3.5 h-3.5 text-[#00e5ff]" />
-									<span>Animation Effect</span>
+									<Sparkles className="w-3.5 h-3.5 text-amber-300" />
+									<span>Divine Light Rays & Aura</span>
 								</span>
 								<span className="text-[9.5px] font-mono text-[#00e5ff] font-bold">
+									{animationMode === "bg_rainbow_sparks" && "🌈 Rainbow Burst"}
+									{animationMode === "bg_divine_rays" && "☀️ Golden Sunburst"}
+									{animationMode === "bg_celestial_beams" && "✝️ Celestial Beams"}
 									{animationMode === "bg_shake" && "🌀 BG Shake"}
-									{animationMode === "bg_glow" && "✨ BG Glow"}
-									{animationMode === "bg_blink" && "🖤 BG Flash"}
 									{animationMode === "full_blink" && "⚡ Full Blink"}
 								</span>
 							</div>
 
-							<div className="grid grid-cols-2 gap-2">
+							<div className="flex flex-col gap-1.5">
+								{/* Option 1: Rainbow Sparks (PicMix Style - Default) */}
+								<button
+									type="button"
+									onClick={() => setAnimationMode("bg_rainbow_sparks")}
+									className={`p-2 rounded-lg text-left flex items-center justify-between border transition-all cursor-pointer ${
+										animationMode === "bg_rainbow_sparks"
+											? "bg-gradient-to-r from-cyan-500/15 via-emerald-500/15 to-purple-500/15 text-white border-[#00e5ff]/70 shadow-sm"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
+									}`}
+								>
+									<div className="flex flex-col gap-0.5">
+										<span className="font-bold text-[11px] text-[#00e5ff] flex items-center gap-1">
+											<span>🌈 Rainbow Sparkler Rays (রঙিন রশ্মি - PicMix)</span>
+											<span className="text-[8.5px] bg-[#00e5ff]/20 text-[#00e5ff] px-1 rounded font-mono">Default</span>
+										</span>
+										<span className="text-[9.5px] text-slate-400 leading-tight">
+											ছবি ঠিক থাকবে, চারদিকে রঙিন রশ্মি ও উজ্জ্বল আভা ছড়িয়ে পড়বে
+										</span>
+									</div>
+								</button>
+
+								{/* Option 2: Divine Golden Rays */}
+								<button
+									type="button"
+									onClick={() => setAnimationMode("bg_divine_rays")}
+									className={`p-2 rounded-lg text-left flex items-center justify-between border transition-all cursor-pointer ${
+										animationMode === "bg_divine_rays"
+											? "bg-amber-500/15 text-white border-amber-500/70 shadow-sm"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
+									}`}
+								>
+									<div className="flex flex-col gap-0.5">
+										<span className="font-bold text-[11px] text-amber-300">☀️ Divine Golden Sunburst (স্বর্গীয় সোনালী রশ্মি)</span>
+										<span className="text-[9.5px] text-slate-400 leading-tight">
+											মাথার পেছন থেকে স্বর্ণালী আলোর রশ্মি ও উজ্জ্বল আলোর বলয়
+										</span>
+									</div>
+								</button>
+
+								{/* Option 3: Celestial Beams */}
+								<button
+									type="button"
+									onClick={() => setAnimationMode("bg_celestial_beams")}
+									className={`p-2 rounded-lg text-left flex items-center justify-between border transition-all cursor-pointer ${
+										animationMode === "bg_celestial_beams"
+											? "bg-indigo-500/15 text-white border-indigo-500/70 shadow-sm"
+											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
+									}`}
+								>
+									<div className="flex flex-col gap-0.5">
+										<span className="font-bold text-[11px] text-indigo-300">✝️ Celestial Blue-White Beams (নীলাভ স্বর্গীয় রশ্মি)</span>
+										<span className="text-[9.5px] text-slate-400 leading-tight">
+											ক্রুশ ও আকাশ থেকে বিচ্ছুরিত নীল-সাদা স্বর্গীয় আলোকচ্ছটা
+										</span>
+									</div>
+								</button>
+
+								{/* Option 4: Background Shake */}
 								<button
 									type="button"
 									onClick={() => setAnimationMode("bg_shake")}
-									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
+									className={`p-1.5 px-2 rounded-lg text-left flex items-center justify-between border transition-all cursor-pointer ${
 										animationMode === "bg_shake"
-											? "bg-[#00e5ff]/15 text-white border-[#00e5ff]/60 shadow-sm"
+											? "bg-slate-700/30 text-white border-slate-500 shadow-sm"
 											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
 									}`}
 								>
-									<span className="font-bold text-[10.5px] text-[#00e5ff]">🌀 BG Shake (কাঁপা)</span>
-									<span className="text-[9px] text-slate-400 leading-tight">ছবি ঠিক থাকবে, পেছনের ব্যাকগ্রাউন্ড কাঁপবে</span>
-								</button>
-
-								<button
-									type="button"
-									onClick={() => setAnimationMode("bg_glow")}
-									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
-										animationMode === "bg_glow"
-											? "bg-amber-500/15 text-white border-amber-500/60 shadow-sm"
-											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
-									}`}
-								>
-									<span className="font-bold text-[10.5px] text-amber-300">✨ BG Glow (পালস)</span>
-									<span className="text-[9px] text-slate-400 leading-tight">ব্যাকগ্রাউন্ডে উজ্জ্বল আলোর স্পন্দন</span>
-								</button>
-
-								<button
-									type="button"
-									onClick={() => setAnimationMode("bg_blink")}
-									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
-										animationMode === "bg_blink"
-											? "bg-rose-500/15 text-white border-rose-500/60 shadow-sm"
-											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
-									}`}
-								>
-									<span className="font-bold text-[10.5px] text-rose-300">🖤 BG Flash (ফ্ল্যাশ)</span>
-									<span className="text-[9px] text-slate-400 leading-tight">ব্যানার থাকবে, ছবি ব্লিঙ্ক করবে</span>
-								</button>
-
-								<button
-									type="button"
-									onClick={() => setAnimationMode("full_blink")}
-									className={`p-2 rounded-lg text-left flex flex-col gap-0.5 border transition-all cursor-pointer ${
-										animationMode === "full_blink"
-											? "bg-emerald-500/15 text-white border-emerald-500/60 shadow-sm"
-											: "bg-[#20222a] text-slate-400 border-[#2f323e] hover:border-slate-500"
-									}`}
-								>
-									<span className="font-bold text-[10.5px] text-emerald-300">⚡ Full Blink (ক্লাসিক)</span>
-									<span className="text-[9px] text-slate-400 leading-tight">ব্যানার ও ছবি একসাথে ব্লিঙ্ক করবে</span>
+									<span className="font-bold text-[10px] text-slate-300">🌀 BG Shake (হালকা কাঁপুনি)</span>
+									<span className="text-[8.5px] text-slate-400">ছবি ঠিক, ব্যাকগ্রাউন্ড কাঁপবে</span>
 								</button>
 							</div>
 						</div>
@@ -393,10 +445,10 @@ export default function CommunityGifPage() {
 							<div className="flex items-center justify-between">
 								<span className="font-bold text-slate-200 text-[11px] flex items-center gap-1.5">
 									<Zap className="w-3.5 h-3.5 text-amber-400" />
-									<span>Speed (Interval)</span>
+									<span>Animation Speed (Interval)</span>
 								</span>
 								<span className="text-[10px] font-mono text-[#00e5ff] font-bold">
-									{blinkInterval.toFixed(2)}s {blinkInterval >= 0.7 ? "🌟 Slow & Smooth" : ""}
+									{blinkInterval.toFixed(2)}s {blinkInterval >= 0.7 ? "🌟 Smooth Slow" : ""}
 								</span>
 							</div>
 
@@ -460,18 +512,18 @@ export default function CommunityGifPage() {
 					</div>
 				</div>
 
-				{/* 2. Center Panel: Live Simulated YouTube Community Feed & Canvas */}
+				{/* 2. Center Panel: Clean Real-time Preview & Output */}
 				<div className="flex-1 flex flex-col bg-[#0b0c0f] overflow-hidden items-center justify-between p-4 relative">
 					{/* Header toolbar for preview */}
 					<div className="w-full max-w-md flex items-center justify-between text-xs pb-2 border-b border-[#1f2128]">
 						<div className="flex items-center gap-2">
 							<span className="font-bold text-slate-200">YouTube Community Post Preview</span>
 							<span className="text-[9px] font-mono text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30">
-								Live Simulation
+								Live Rays Simulation
 							</span>
 						</div>
 
-						{/* Play/Pause Live Blink */}
+						{/* Play/Pause */}
 						<button
 							type="button"
 							onClick={() => setIsPlayingPreview((prev) => !prev)}
@@ -480,41 +532,29 @@ export default function CommunityGifPage() {
 							{isPlayingPreview ? (
 								<>
 									<Pause className="w-3 h-3 text-amber-400 fill-current" />
-									<span>Pause Blink</span>
+									<span>Pause</span>
 								</>
 							) : (
 								<>
 									<Play className="w-3 h-3 text-emerald-400 fill-current" />
-									<span>Play Blink</span>
+									<span>Play</span>
 								</>
 							)}
 						</button>
 					</div>
 
-					{/* Simulated YouTube Community Post Card */}
+					{/* Clean YouTube Community Post Card (No "Arena Live" dummy header!) */}
 					<div className="w-full max-w-md bg-[#131418] border border-[#24262f] rounded-xl overflow-hidden shadow-2xl flex flex-col my-auto">
-						{/* Channel Header (Matches YouTube mobile app) */}
-						<div className="p-3 flex items-center justify-between">
-							<div className="flex items-center gap-2.5">
-								<div className="w-8 h-8 rounded-full bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center text-white font-extrabold text-xs shadow-md">
-									A
-								</div>
-								<div className="flex flex-col">
-									<span className="font-bold text-[11.5px] text-white leading-tight">
-										{channelName}
-									</span>
-									<span className="text-[9.5px] text-slate-400">6 days ago</span>
-								</div>
+						{/* Clean Top Title Bar */}
+						<div className="px-3 py-2 flex items-center justify-between border-b border-[#212328] bg-[#16171d]">
+							<div className="flex items-center gap-2">
+								<span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+								<span className="font-bold text-[11px] text-white">YouTube Community Post (1:1)</span>
 							</div>
-							<span className="text-slate-500 text-sm font-bold">⋮</span>
+							<span className="text-[9.5px] text-[#00e5ff] font-mono font-bold">1080 × 1080 px</span>
 						</div>
 
-						{/* Post Caption */}
-						<div className="px-3 pb-2 text-[11px] text-slate-200 font-medium">
-							{postCaption}
-						</div>
-
-						{/* The 1:1 Square GIF Canvas Area */}
+						{/* The 1:1 Square Canvas Area */}
 						<div className="w-full aspect-square bg-black relative flex flex-col overflow-hidden border-t border-b border-[#212328]">
 							{generatedGif ? (
 								/* Generated GIF Output Loop */
@@ -525,16 +565,10 @@ export default function CommunityGifPage() {
 								/>
 							) : (
 								/* Live CSS Simulated Animation */
-								<div
-									className={`w-full h-full flex flex-col ${
-										animationMode === "full_blink" && isPlayingPreview && previewFlashState === "alt"
-											? "opacity-0"
-											: "opacity-100"
-									} transition-opacity duration-75`}
-								>
+								<div className="w-full h-full flex flex-col relative overflow-hidden bg-black">
 									{/* Top Banner - Completely fixed & solid */}
 									<div
-										className="w-full flex items-center justify-center font-extrabold shadow-md shrink-0 px-2 z-10"
+										className="w-full flex items-center justify-center font-extrabold shadow-md shrink-0 px-2 z-20"
 										style={{
 											backgroundColor: bannerColor,
 											color: textColor,
@@ -547,34 +581,123 @@ export default function CommunityGifPage() {
 										</span>
 									</div>
 
-									{/* Image Below Banner */}
+									{/* Image & Divine Background Rays Container */}
 									<div className="flex-1 w-full bg-black flex items-center justify-center overflow-hidden relative">
+										{/* Mode 1: Rainbow Sparkler Rays Simulation (PicMix style) */}
+										{animationMode === "bg_rainbow_sparks" && isPlayingPreview && (
+											<div
+												className="absolute inset-0 pointer-events-none overflow-hidden flex items-center justify-center z-0"
+												style={{
+													transform: previewFlashState === "alt" ? "scale(1.04)" : "scale(0.98)",
+													transition: "transform 250ms ease-in-out",
+												}}
+											>
+												{/* Rotating multi-color rays */}
+												<div
+													className="w-[190%] h-[190%] rounded-full animate-spin"
+													style={{
+														animationDuration: "5s",
+														background: `conic-gradient(
+															#00b4ff 0deg 45deg,
+															#2850ff 45deg 90deg,
+															#50f064 90deg 135deg,
+															#f0ff3c 135deg 180deg,
+															#ff8c28 180deg 225deg,
+															#dc3cff 225deg 270deg,
+															#00b4ff 270deg 360deg
+														)`,
+														maskImage: "radial-gradient(circle, transparent 18%, black 24%, black 72%, transparent 88%)",
+														WebkitMaskImage: "radial-gradient(circle, transparent 18%, black 24%, black 72%, transparent 88%)",
+														filter: "blur(3px)",
+														opacity: 0.9,
+													}}
+												/>
+												{/* Silhouette glowing halo aura */}
+												<div
+													className="absolute w-52 h-52 rounded-full border-2 border-white/60"
+													style={{
+														boxShadow: "0 0 40px 18px rgba(255,255,255,0.5)",
+														filter: "blur(3px)",
+													}}
+												/>
+											</div>
+										)}
+
+										{/* Mode 2: Golden Sunburst Simulation */}
+										{animationMode === "bg_divine_rays" && isPlayingPreview && (
+											<div
+												className="absolute inset-0 pointer-events-none overflow-hidden flex items-center justify-center z-0"
+												style={{
+													transform: previewFlashState === "alt" ? "scale(1.04)" : "scale(1.0)",
+													transition: "transform 250ms ease-in-out",
+												}}
+											>
+												<div
+													className="w-[190%] h-[190%] rounded-full animate-spin"
+													style={{
+														animationDuration: "7s",
+														background: `repeating-conic-gradient(
+															from 0deg,
+															rgba(255, 220, 110, 0.75) 0deg 5deg,
+															transparent 5deg 10deg
+														)`,
+														maskImage: "radial-gradient(circle, transparent 16%, black 22%, black 75%, transparent 90%)",
+														WebkitMaskImage: "radial-gradient(circle, transparent 16%, black 22%, black 75%, transparent 90%)",
+														filter: "blur(3px)",
+													}}
+												/>
+												<div
+													className="absolute top-[18%] w-36 h-36 rounded-full border-4 border-amber-300/80"
+													style={{
+														boxShadow: "0 0 35px 18px rgba(255, 215, 0, 0.65)",
+														filter: "blur(2px)",
+													}}
+												/>
+											</div>
+										)}
+
+										{/* Mode 3: Celestial Beams Simulation */}
+										{animationMode === "bg_celestial_beams" && isPlayingPreview && (
+											<div
+												className="absolute inset-0 pointer-events-none overflow-hidden flex items-center justify-center z-0"
+												style={{
+													transform: previewFlashState === "alt" ? "scale(1.03)" : "scale(1.0)",
+													transition: "transform 250ms ease-in-out",
+												}}
+											>
+												<div
+													className="w-[190%] h-[190%] rounded-full animate-spin"
+													style={{
+														animationDuration: "9s",
+														background: `repeating-conic-gradient(
+															from 0deg,
+															rgba(180, 230, 255, 0.7) 0deg 6deg,
+															transparent 6deg 12deg
+														)`,
+														maskImage: "radial-gradient(circle, transparent 16%, black 22%, black 75%, transparent 90%)",
+														WebkitMaskImage: "radial-gradient(circle, transparent 16%, black 22%, black 75%, transparent 90%)",
+														filter: "blur(3px)",
+													}}
+												/>
+											</div>
+										)}
+
+										{/* Main Subject Image (Foreground - Remains 100% Intact) */}
 										{imageUrl ? (
 											<img
 												src={imageUrl}
 												alt="Community Preview"
-												className="w-full h-full object-contain select-none"
+												className="w-full h-full object-contain select-none relative z-10"
 												style={{
-													// BG Shake Effect (Image stays intact, background shakes/trembles slightly)
 													transform:
 														animationMode === "bg_shake" && isPlayingPreview && previewFlashState === "alt"
 															? "scale(1.035) translate(-2px, 2px)"
-															: "scale(1.0) translate(0px, 0px)",
-													// BG Glow Effect
-													filter:
-														animationMode === "bg_glow" && isPlayingPreview && previewFlashState === "alt"
-															? "brightness(1.25) contrast(1.15) saturate(1.2)"
-															: "none",
-													// BG Flash (only image area blinks)
-													opacity:
-														animationMode === "bg_blink" && isPlayingPreview && previewFlashState === "alt"
-															? 0
-															: 1,
-													transition: "transform 140ms ease-in-out, filter 180ms ease-in-out, opacity 60ms ease-in-out",
+															: "scale(1.0)",
+													transition: "transform 140ms ease-in-out",
 												}}
 											/>
 										) : (
-											<div className="text-slate-500 text-xs">No image selected</div>
+											<div className="text-slate-500 text-xs z-10">No image selected</div>
 										)}
 									</div>
 								</div>
@@ -582,13 +705,13 @@ export default function CommunityGifPage() {
 
 							{/* Live Simulation Indicator Pill */}
 							{!generatedGif && isPlayingPreview && (
-								<div className="absolute bottom-2 right-2 z-10 pointer-events-none bg-black/75 border border-white/20 px-2 py-0.5 rounded text-[8.5px] font-mono text-[#00e5ff] font-bold backdrop-blur-sm flex items-center gap-1">
+								<div className="absolute bottom-2 right-2 z-30 pointer-events-none bg-black/75 border border-white/20 px-2 py-0.5 rounded text-[8.5px] font-mono text-[#00e5ff] font-bold backdrop-blur-sm flex items-center gap-1">
 									<span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
 									<span>
-										{animationMode === "bg_shake" && "🌀 BG SHAKE (SLOW)"}
-										{animationMode === "bg_glow" && "✨ BG GLOW"}
-										{animationMode === "bg_blink" && "🖤 BG FLASH"}
-										{animationMode === "full_blink" && "⚡ FULL BLINK"}
+										{animationMode === "bg_rainbow_sparks" && "🌈 RAINBOW SPARKS"}
+										{animationMode === "bg_divine_rays" && "☀️ GOLDEN SUNBURST"}
+										{animationMode === "bg_celestial_beams" && "✝️ CELESTIAL BEAMS"}
+										{animationMode === "bg_shake" && "🌀 BG SHAKE"}
 										{" • "}{blinkInterval}s
 									</span>
 								</div>
@@ -663,7 +786,7 @@ export default function CommunityGifPage() {
 							{isGenerating ? (
 								<>
 									<RefreshCw className="w-4 h-4 animate-spin text-[#00e5ff]" />
-									<span>Rendering 1080x1080 Animated GIF with FFmpeg...</span>
+									<span>Rendering 1080x1080 Divine Rays Animated GIF...</span>
 								</>
 							) : (
 								<>
@@ -677,7 +800,7 @@ export default function CommunityGifPage() {
 					</div>
 				</div>
 
-				{/* 3. Right Panel: YouTube Community Guide & Export Specs (320px) */}
+				{/* 3. Right Panel: YouTube Community Guide (320px) */}
 				<div className="w-[320px] h-full shrink-0 border-l border-[#212328] bg-[#121316] p-3.5 flex flex-col justify-between overflow-y-auto">
 					<div className="flex flex-col gap-4">
 						<div className="flex items-center justify-between pb-2 border-b border-[#212328]">
@@ -694,7 +817,7 @@ export default function CommunityGifPage() {
 							</span>
 							<p className="text-slate-300 leading-relaxed text-[10.5px]">
 								YouTube অ্যাপের হোম ফিড এবং কমিউনিটি ট্যাবে GIF ছবিগুলো স্বয়ংক্রিয়ভাবে চলতে (Auto-Play) থাকে।
-								ছবি ঠিক রেখে ব্যাকগ্রাউন্ডে কাঁপুনি (BG Shake) অথবা আলোর ঝলকানি দর্শনার্থীদের চোখে দ্রুত ক্যাচ করে এবং প্রচুর লাইক ও সাবস্ক্রাইব নিয়ে আসে।
+								ছবির সাবজেক্ট স্থির রেখে পেছনে স্বর্গীয় আলোক রশ্মি (Divine Rays) এবং উজ্জ্বল আলোর বলয় দর্শকদের চোখে তীব্র আকর্ষণ তৈরি করে এবং লক্ষ লক্ষ লাইক নিয়ে আসে।
 							</p>
 						</div>
 
@@ -720,7 +843,7 @@ export default function CommunityGifPage() {
 								</div>
 								<div className="flex justify-between">
 									<span>Size:</span>
-									<span className="text-emerald-400 font-bold">&lt; 1 MB (Safe &lt; 16MB)</span>
+									<span className="text-emerald-400 font-bold">&lt; 3 MB (Safe &lt; 16MB)</span>
 								</div>
 							</div>
 						</div>
@@ -760,56 +883,33 @@ export default function CommunityGifPage() {
 								<CheckCircle2 className="w-4 h-4 text-emerald-400" />
 							</div>
 							<div className="flex flex-col min-w-0">
-								<span className="text-xs font-extrabold text-white truncate">
-									Community GIF Created! 🖼️
+								<span className="font-extrabold text-white text-xs truncate">
+									GIF Generated Successfully! 🎉
 								</span>
-								<span className="text-[10px] text-emerald-400 font-semibold">
-									ইউটিউব কমিউনিটি GIF তৈরি সম্পন্ন হয়েছে
+								<span className="text-[10px] text-slate-300 truncate">
+									{createToast.filename} ({createToast.sizeKb} KB)
 								</span>
 							</div>
 						</div>
 						<button
 							type="button"
 							onClick={() => setCreateToast(null)}
-							className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+							className="text-slate-400 hover:text-white p-1 rounded-md transition-colors cursor-pointer"
 						>
 							<X className="w-3.5 h-3.5" />
 						</button>
 					</div>
 
-					<div className="bg-[#0b0c10] border border-[#21242e] rounded-lg p-2 flex flex-col gap-0.5 text-[10.5px]">
-						<div className="flex items-center justify-between text-slate-300 gap-2">
-							<span className="truncate font-mono font-medium text-slate-200">
-								{createToast.filename}
-							</span>
-							<span className="text-[9px] text-emerald-400 font-mono font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30 shrink-0">
-								✓ {createToast.sizeKb} KB
-							</span>
-						</div>
-						<span className="text-[9.5px] text-slate-400 font-mono truncate">
-							📂 Documents/Studio
-						</span>
-					</div>
-
-					<div className="flex items-center justify-end gap-2 pt-1 border-t border-[#1e222d]">
+					<div className="flex items-center justify-between gap-2 pt-1 border-t border-[#232733]">
 						<button
 							type="button"
-							onClick={() => setCreateToast(null)}
-							className="px-2.5 py-1 text-[10.5px] text-slate-400 hover:text-slate-200 font-semibold cursor-pointer"
+							onClick={handleOpenFolder}
+							className="text-[11px] text-[#00e5ff] hover:underline flex items-center gap-1 font-bold cursor-pointer"
 						>
-							Dismiss
+							<FolderOpen className="w-3 h-3" />
+							<span>Open Studio Folder</span>
 						</button>
-						<button
-							type="button"
-							onClick={() => {
-								handleOpenFolder();
-								setCreateToast(null);
-							}}
-							className="px-3 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/60 rounded-md text-[10.5px] font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
-						>
-							<FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
-							<span>Open Folder</span>
-						</button>
+						<span className="text-[10px] text-emerald-400 font-mono font-bold">Saved in Documents/Studio</span>
 					</div>
 				</div>
 			)}
