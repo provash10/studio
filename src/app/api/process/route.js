@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import { runFFmpeg, probeVideo } from "@/lib/ffmpeg";
 import { convertSegmentsToSRT, convertSegmentsToTypewriterSRT, getASSForceStyle } from "@/services/ai/captionService";
 
@@ -50,6 +51,9 @@ export async function POST(request) {
 			// Auto Captions (Subtitles)
 			fps = 30, // 30fps or 60fps
 			autoCaption = { enabled: false, style: "viral_yellow", segments: [], position: "bottom", scale: 1.0 },
+			// Magic Outro & Engagement CTA
+			magicOutro = { enabled: false, clipFilename: "default_magic_outro.mp4" },
+			ctaOverlays = { enabled: false, showSubscribe: true, showLike: true, showShare: true, startBeforeEnd: 7 },
 		} = data;
 
 		const tempFilesToClean = [];
@@ -233,6 +237,36 @@ export async function POST(request) {
 			}
 		}
 
+		// Input (Optional): Magic Outro Clip
+		let magicInputIdx = -1;
+		let magicClipPath = null;
+		let magicDuration = 0;
+		if (magicOutro && magicOutro.enabled) {
+			const mName = path.basename(magicOutro.clipFilename || "default_magic_outro.mp4");
+			const magicCandidates = [
+				path.join(process.cwd(), "public", "magic", mName),
+				path.join(uploadDir, mName),
+				path.join(process.cwd(), "public", "magic", "default_magic_outro.mp4"),
+			];
+			for (const mCand of magicCandidates) {
+				if (fsSync.existsSync(mCand)) {
+					magicClipPath = mCand;
+					break;
+				}
+			}
+			if (magicClipPath) {
+				try {
+					const mMeta = await probeVideo(magicClipPath);
+					magicDuration = mMeta.duration || 4.1;
+					ffmpegArgs.push("-i", magicClipPath);
+					magicInputIdx = currentInputIndex++;
+					console.log("Attached magic outro clip:", magicClipPath, `duration: ${magicDuration}s`);
+				} catch (e) {
+					console.warn("Error probing magic clip:", e.message);
+				}
+			}
+		}
+
 		// Filter complex chain
 		const filters = [];
 		let baseV = `[${videoInputIdx}:v]`;
@@ -400,6 +434,35 @@ export async function POST(request) {
 		}
 		const targetDuration = rawDuration / effectiveSpeed;
 
+		// 6.8 Engagement CTA Overlays (Love, Subscribe, Share) in the final seconds of main video
+		if (ctaOverlays && ctaOverlays.enabled) {
+			const ctaDuration = Number(ctaOverlays.startBeforeEnd) || 7;
+			const ctaStart = Math.max(0, targetDuration - ctaDuration);
+			const subFontSize = Math.max(22, Math.round(tH * 0.024));
+
+			filters.push(
+				`${baseV}drawtext=text='⬇ SUBSCRIBE':fontcolor=white:fontsize=${subFontSize}:box=1:boxcolor=red@0.9:boxborderw=8:x='(w-text_w)/2':y='(h-text_h)*0.82':enable='between(t,${ctaStart.toFixed(2)},${targetDuration.toFixed(2)})'[vcta1]`
+			);
+			filters.push(
+				`[vcta1]drawtext=text='❤ LIKE':fontcolor=white:fontsize=${subFontSize}:box=1:boxcolor=0xE11D48@0.9:boxborderw=6:x='(w-text_w)*0.88':y='(h-text_h)*0.55':enable='between(t,${(ctaStart + 1.2).toFixed(2)},${targetDuration.toFixed(2)})'[vcta2]`
+			);
+			filters.push(
+				`[vcta2]drawtext=text='↗ SHARE':fontcolor=white:fontsize=${subFontSize}:box=1:boxcolor=0x0284C7@0.9:boxborderw=6:x='(w-text_w)*0.88':y='(h-text_h)*0.70':enable='between(t,${(ctaStart + 2.5).toFixed(2)},${targetDuration.toFixed(2)})'[vcta]`
+			);
+			baseV = "[vcta]";
+		}
+
+		// 6.9 Magic Outro Video Clip (Appended seamlessly to the end of video)
+		if (magicInputIdx !== -1) {
+			filters.push(
+				`[${magicInputIdx}:v]scale=${tW}:${tH}:force_original_aspect_ratio=decrease,pad=${tW}:${tH}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1[vmagic_scaled]`
+			);
+			filters.push(`${baseV}[vmagic_scaled]concat=n=2:v=1:a=0[vfinal_magic]`);
+			baseV = "[vfinal_magic]";
+		}
+
+		const totalOutputDuration = magicInputIdx !== -1 ? (targetDuration + magicDuration) : targetDuration;
+
 		// 7. Audio Processing & Mixing
 		const audioMixLabels = [];
 
@@ -468,7 +531,7 @@ export async function POST(request) {
 			finalAudioLabel = audioMixLabels[0];
 		} else {
 			// If everything is muted and no audio tracks exist, create silent audio track
-			filters.push(`aevalsrc=0:d=${Math.ceil(targetDuration)}[asilence]`);
+			filters.push(`aevalsrc=0:d=${Math.ceil(totalOutputDuration)}[asilence]`);
 			finalAudioLabel = "[asilence]";
 		}
 
@@ -492,7 +555,7 @@ export async function POST(request) {
 			Number(fps) === 60 ? "60" : "30",
 			"-shortest", // Stop encoding as soon as the shortest stream ends
 			"-t",
-			Math.ceil(targetDuration).toString(), // Absolute duration limit
+			Math.ceil(totalOutputDuration).toString(), // Absolute duration limit
 			"-map_metadata",
 			"-1", // Clear metadata for 100% clean identity
 			"-movflags",

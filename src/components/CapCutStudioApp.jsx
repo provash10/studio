@@ -154,6 +154,11 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [batchQueue, setBatchQueue] = useState([]);
 	const [isBatchProcessing, setIsBatchProcessing] = useState(false);
 
+	// Magic Outro & CTA States
+	const [magicOutroEnabled, setMagicOutroEnabled] = useState(category === "magic");
+	const [ctaOverlaysEnabled, setCtaOverlaysEnabled] = useState(category === "magic");
+	const [magicClipFilename, setMagicClipFilename] = useState("default_magic_outro.mp4");
+
 	// Open Documents/Studio Folder in Windows Explorer
 	const handleOpenFolder = async () => {
 		try {
@@ -395,6 +400,17 @@ export default function CapCutStudioApp({ category = "main" }) {
 						voiceoverFileName: bVoiceFile,
 						voiceoverVolume: 1.4,
 						fps: exportFps,
+						magicOutro: {
+							enabled: category === "magic" && magicOutroEnabled,
+							clipFilename: magicClipFilename || "default_magic_outro.mp4",
+						},
+						ctaOverlays: {
+							enabled: category === "magic" && ctaOverlaysEnabled,
+							showSubscribe: true,
+							showLike: true,
+							showShare: true,
+							startBeforeEnd: 7,
+						},
 					}),
 				});
 				const procData = await procRes.json();
@@ -799,6 +815,17 @@ export default function CapCutStudioApp({ category = "main" }) {
 					voiceoverFileName: currentVoice,
 					voiceoverVolume: voiceoverVolume || 1.4,
 					fps: exportFps,
+					magicOutro: {
+						enabled: category === "magic" && magicOutroEnabled,
+						clipFilename: magicClipFilename || "default_magic_outro.mp4",
+					},
+					ctaOverlays: {
+						enabled: category === "magic" && ctaOverlaysEnabled,
+						showSubscribe: true,
+						showLike: true,
+						showShare: true,
+						startBeforeEnd: 7,
+					},
 					// Text Overlay
 					textOverlay,
 					showTextOverlay,
@@ -1112,6 +1139,13 @@ export default function CapCutStudioApp({ category = "main" }) {
 						exportFps={exportFps}
 						setExportFps={setExportFps}
 						onOpenFolder={handleOpenFolder}
+						category={category}
+						magicOutroEnabled={magicOutroEnabled}
+						setMagicOutroEnabled={setMagicOutroEnabled}
+						ctaOverlaysEnabled={ctaOverlaysEnabled}
+						setCtaOverlaysEnabled={setCtaOverlaysEnabled}
+						magicClipFilename={magicClipFilename}
+						setMagicClipFilename={setMagicClipFilename}
 					/>
 				</div>
 			</div>

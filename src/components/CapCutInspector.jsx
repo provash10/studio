@@ -26,6 +26,7 @@ import {
 	FolderOpen,
 	Film,
 	Check,
+	Heart,
 } from "lucide-react";
 import CapCutCompositionTracks from "./CapCutCompositionTracks";
 
@@ -96,6 +97,13 @@ export default function CapCutInspector({
 	exportFps = 30,
 	setExportFps,
 	onOpenFolder,
+	category = "main",
+	magicOutroEnabled = true,
+	setMagicOutroEnabled,
+	ctaOverlaysEnabled = true,
+	setCtaOverlaysEnabled,
+	magicClipFilename = "default_magic_outro.mp4",
+	setMagicClipFilename,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -267,6 +275,103 @@ export default function CapCutInspector({
 			{/* Content Area */}
 			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
 				<div className="flex flex-col gap-3">
+					{/* 🪄 Magic Studio Outro & CTA Card (Visible in Magic Mode) */}
+					{category === "magic" && (
+						<div className="bg-[#171422] border border-fuchsia-500/50 rounded-xl p-3 flex flex-col gap-3 shadow-xl">
+							<div className="flex items-center justify-between pb-2 border-b border-[#2d2542]">
+								<div className="flex items-center gap-1.5 text-xs font-bold text-white">
+									<Sparkles className="w-4 h-4 text-fuchsia-400" />
+									<span>Magic Outro & Engagement CTA</span>
+								</div>
+								<span className="text-[9px] text-fuchsia-300 font-mono bg-fuchsia-500/15 px-2 py-0.5 rounded-full border border-fuchsia-500/40 font-bold">
+									🪄 Magic Mode
+								</span>
+							</div>
+
+							{/* 1. Magic Outro Video Clip */}
+							<div className="flex flex-col gap-2 bg-[#1f1930] p-2.5 rounded-lg border border-[#382b52]">
+								<div className="flex items-center justify-between">
+									<div className="flex items-center gap-1.5">
+										<Wand2 className="w-3.5 h-3.5 text-fuchsia-400" />
+										<span className="text-[11px] font-semibold text-slate-200">Magic Outro Effect (শেষের ম্যাজিক)</span>
+									</div>
+									<input
+										type="checkbox"
+										checked={Boolean(magicOutroEnabled)}
+										onChange={(e) => setMagicOutroEnabled && setMagicOutroEnabled(e.target.checked)}
+										className="w-4 h-4 accent-fuchsia-500 cursor-pointer"
+									/>
+								</div>
+
+								{magicOutroEnabled && (
+									<div className="flex flex-col gap-2 pt-1 border-t border-[#35284e]">
+										<div className="flex items-center justify-between text-[10px]">
+											<span className="text-slate-400">Outro Clip:</span>
+											<span className="text-fuchsia-300 font-mono font-bold">Cosmic Fluid Burst (4.1s)</span>
+										</div>
+
+										<video
+											src="/magic/default_magic_outro.mp4"
+											className="w-full h-24 object-cover rounded-md border border-fuchsia-500/30 bg-black"
+											muted
+											loop
+											autoPlay
+											playsInline
+										/>
+
+										<div className="flex items-center justify-between text-[10px] pt-0.5">
+											<span className="text-emerald-400 font-medium">✓ ভিডিও শেষে স্বয়ংক্রিয়ভাবে জুড়ে যাবে</span>
+											<span className="text-slate-400 font-mono">4.1s Outro</span>
+										</div>
+									</div>
+								)}
+							</div>
+
+							{/* 2. Engagement CTA Overlays (Love, Subscribe, Share) */}
+							<div className="flex flex-col gap-2 bg-[#1f1930] p-2.5 rounded-lg border border-[#382b52]">
+								<div className="flex items-center justify-between">
+									<div className="flex items-center gap-1.5">
+										<Heart className="w-3.5 h-3.5 text-rose-400" />
+										<span className="text-[11px] font-semibold text-slate-200">End-Screen CTA (Love, Sub, Share)</span>
+									</div>
+									<input
+										type="checkbox"
+										checked={Boolean(ctaOverlaysEnabled)}
+										onChange={(e) => setCtaOverlaysEnabled && setCtaOverlaysEnabled(e.target.checked)}
+										className="w-4 h-4 accent-rose-500 cursor-pointer"
+									/>
+								</div>
+
+								{ctaOverlaysEnabled && (
+									<div className="flex flex-col gap-2 pt-1 border-t border-[#35284e]">
+										<div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+											<div className="bg-[#141120] p-2 rounded border border-[#3b2d56] flex flex-col items-center gap-1">
+												<span className="text-base">❤️</span>
+												<span className="font-bold text-rose-300">Love / Like</span>
+												<span className="text-[8.5px] text-slate-400">পয়েন্টার হ্যান্ড</span>
+											</div>
+											<div className="bg-[#141120] p-2 rounded border border-[#3b2d56] flex flex-col items-center gap-1">
+												<span className="text-base">⬇️</span>
+												<span className="font-bold text-emerald-300">Subscribe</span>
+												<span className="text-[8.5px] text-slate-400">লাল ড্রন অ্যারো</span>
+											</div>
+											<div className="bg-[#141120] p-2 rounded border border-[#3b2d56] flex flex-col items-center gap-1">
+												<span className="text-base">↗️</span>
+												<span className="font-bold text-cyan-300">Share</span>
+												<span className="text-[8.5px] text-slate-400">শেয়ার নির্দেশক</span>
+											</div>
+										</div>
+
+										<div className="flex items-center justify-between text-[10px] bg-[#141120] px-2 py-1 rounded border border-[#35284e]">
+											<span className="text-slate-400">টাইমিং:</span>
+											<span className="text-slate-200 font-mono">ভিডিওর শেষ ৭ সেকেন্ডে অটোমেটিক শো করবে</span>
+										</div>
+									</div>
+								)}
+							</div>
+						</div>
+					)}
+
 					{/* 0. Manual Anti-Copyright Controls (Visible in Manual Mode) */}
 					{editMode === "manual" && (
 						<div className="bg-[#15171d] border border-[#00e5ff]/50 rounded-xl p-3 flex flex-col gap-3 shadow-lg">
