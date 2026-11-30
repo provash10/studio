@@ -335,7 +335,7 @@ export default function CapCutPlayer({
 								}`}
 							>
 								<ShieldCheck className="w-3 h-3 text-emerald-400" />
-								<span>👁️ Copyright-Free Preview</span>
+								<span>{category === "magic" ? "👁️ Magic Video Preview" : "👁️ Copyright-Free Preview"}</span>
 							</button>
 						</div>
 					)}
@@ -527,11 +527,11 @@ export default function CapCutPlayer({
 						</div>
 					)}
 
-					{/* Banner when Copyright-Free Rendered Video is Active */}
+					{/* Banner when Rendered Video is Active */}
 					{isCopyrightFreeActive && (
 						<div className="absolute top-2 left-2 z-20 pointer-events-none bg-emerald-950/90 border border-emerald-500/80 px-2.5 py-1 rounded text-[10px] text-emerald-300 font-bold flex items-center gap-1.5 shadow-lg backdrop-blur-sm">
 							<ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-							<span>✓ Complete / Done (Anti-Copyright Video Ready)</span>
+							<span>{category === "magic" ? "✓ Magic Video Ready (Original Quality + CTA + Outro)" : "✓ Complete / Done (Anti-Copyright Video Ready)"}</span>
 						</div>
 					)}
 
@@ -703,7 +703,7 @@ export default function CapCutPlayer({
 					{previewToast && (
 						<div className="absolute top-3 bg-black/90 text-[#00e5ff] border border-[#00e5ff]/50 px-3 py-1 rounded-full text-[10px] font-bold z-30 flex items-center gap-1.5 shadow-lg animate-in fade-in">
 							<Check className="w-3 h-3 text-[#00e5ff]" />
-							<span>{isCopyrightFreeActive ? "Playing Copyright-Free Preview!" : "Live Preview Updated!"}</span>
+							<span>{isCopyrightFreeActive ? (category === "magic" ? "Playing Magic Video Preview!" : "Playing Copyright-Free Preview!") : "Live Preview Updated!"}</span>
 						</div>
 					)}
 

@@ -59,6 +59,7 @@ export default function CapCutMediaLibrary({
 	// Mode Switcher Props
 	editMode = "auto",
 	setEditMode,
+	category = "main",
 	// Left Side Editing Checklist props
 	blackBgLayer,
 	setBlackBgLayer,

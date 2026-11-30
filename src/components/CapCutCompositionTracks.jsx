@@ -26,6 +26,7 @@ export default function CapCutCompositionTracks({
 	bgmEnabled = true,
 	blackBgLayer = true,
 	initialOpen = false,
+	category = "main",
 }) {
 	const [isOpen, setIsOpen] = useState(initialOpen);
 
@@ -59,6 +60,7 @@ export default function CapCutCompositionTracks({
 
 	// Display name for voice
 	const voiceDisplayName = (() => {
+		if (category === "magic") return "Original Audio (Uncompressed Natural Sound)";
 		if (voiceoverFileName) return voiceoverFileName;
 		if (selectedVoice.includes("Christopher")) return "ElevenLabs / TTS: Christopher (Viral Male)";
 		if (selectedVoice.includes("Pradeep")) return "ElevenLabs / TTS: Pradeep (Bangla Male)";
@@ -90,10 +92,10 @@ export default function CapCutCompositionTracks({
 					<div className="flex flex-col min-w-0">
 						<div className="flex items-center gap-1.5">
 							<span className="text-[12px] font-extrabold text-white tracking-wide flex items-center gap-1">
-								<span>4-Tracks Composition</span>
+								<span>{category === "magic" ? "Magic Video Tracks" : "4-Tracks Composition"}</span>
 							</span>
 							<span className="text-[9.5px] font-mono text-[#00e5ff] font-bold bg-[#00e5ff]/10 px-1 py-0.2 rounded border border-[#00e5ff]/30">
-								V1, A1, A2, B1
+								{category === "magic" ? "V1, A1, A2, V2" : "V1, A1, A2, B1"}
 							</span>
 						</div>
 					</div>
@@ -103,7 +105,7 @@ export default function CapCutCompositionTracks({
 					{processedVideoUrl ? (
 						<span className="text-[9.5px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2 py-0.5 rounded font-bold flex items-center gap-1">
 							<CheckCircle2 className="w-3 h-3 text-emerald-400" />
-							<span>Video Created</span>
+							<span>{category === "magic" ? "Magic Ready" : "Video Created"}</span>
 						</span>
 					) : videoFilename ? (
 						<span className="text-[9.5px] bg-[#00e5ff]/15 text-[#00e5ff] border border-[#00e5ff]/35 px-1.5 py-0.5 rounded font-mono font-semibold">
@@ -155,7 +157,7 @@ export default function CapCutCompositionTracks({
 									className="text-[11px] text-cyan-100 font-medium truncate"
 									title={videoDisplayName}
 								>
-									{videoDisplayName}
+									{category === "magic" ? `${videoDisplayName} (Original Quality)` : videoDisplayName}
 								</span>
 							</div>
 							<span className="text-[9px] font-mono text-[#00e5ff] shrink-0 bg-black/40 px-1.5 py-0.5 rounded border border-[#00e5ff]/30">
@@ -164,7 +166,7 @@ export default function CapCutCompositionTracks({
 						</div>
 					</div>
 
-					{/* Track A1: AI Voiceover */}
+					{/* Track A1: AI Voiceover or Original Audio */}
 					<div className="flex items-center gap-1.5">
 						<div className="w-12 shrink-0 flex items-center justify-between px-1.5 py-1 bg-[#141b18] rounded border border-[#1d2b24]">
 							<span className="text-[10px] font-mono font-bold text-emerald-400">
@@ -186,7 +188,7 @@ export default function CapCutCompositionTracks({
 								</span>
 							</div>
 							<span className="text-[9px] font-mono text-emerald-400 shrink-0 bg-black/40 px-1.5 py-0.5 rounded border border-emerald-500/30 font-bold">
-								Active
+								{category === "magic" ? "Original" : "Active"}
 							</span>
 						</div>
 					</div>
@@ -207,9 +209,9 @@ export default function CapCutCompositionTracks({
 								<Music className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
 								<span
 									className="text-[11px] text-indigo-100 font-medium truncate"
-									title={`Looped BGM Mix: ${bgmTrackName || "bg3.mp4"}`}
+									title={`Looped BGM Mix: ${bgmTrackName || (category === "magic" ? "bg2.mp4" : "bg3.mp4")}`}
 								>
-									Looped BGM Mix: {bgmTrackName || "bg3.mp4"}
+									{category === "magic" ? `Suspense BGM: ${bgmTrackName || "bg2.mp4"}` : `Looped BGM Mix: ${bgmTrackName || "bg3.mp4"}`}
 								</span>
 							</div>
 							<span className="text-[9px] font-mono text-indigo-300 shrink-0 bg-black/40 px-1.5 py-0.5 rounded border border-indigo-500/30">
@@ -218,29 +220,54 @@ export default function CapCutCompositionTracks({
 						</div>
 					</div>
 
-					{/* Track B1: Solid Black Base Canvas Layer */}
-					<div className="flex items-center gap-1.5">
-						<div className="w-12 shrink-0 flex items-center justify-between px-1.5 py-1 bg-[#12141a] rounded border border-[#1e222c]">
-							<span className="text-[10px] font-mono font-bold text-cyan-300">
-								B1
-							</span>
-							<div className="flex items-center gap-0.5 text-slate-500">
-								<Lock className="w-2.5 h-2.5" />
-								<Square className="w-2.5 h-2.5 text-cyan-400/70" />
+					{/* Track V2 (Magic Outro Clip) or Track B1 (Solid Black Canvas) */}
+					{category === "magic" ? (
+						<div className="flex items-center gap-1.5">
+							<div className="w-12 shrink-0 flex items-center justify-between px-1.5 py-1 bg-[#1d1424] rounded border border-[#3b244d]">
+								<span className="text-[10px] font-mono font-bold text-fuchsia-400">
+									V2
+								</span>
+								<div className="flex items-center gap-0.5 text-slate-500">
+									<Lock className="w-2.5 h-2.5" />
+									<Sparkles className="w-2.5 h-2.5 text-fuchsia-400/70" />
+								</div>
 							</div>
-						</div>
-						<div className="flex-1 min-w-0 bg-[#0e141a] border border-cyan-800/50 rounded px-2 py-1.5 flex items-center justify-between gap-1 shadow-sm">
-							<div className="flex items-center gap-1.5 min-w-0">
-								<Square className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-								<span className="text-[11px] text-slate-200 font-mono font-medium truncate">
-									black.jpg Base Canvas Layer
+							<div className="flex-1 min-w-0 bg-[#251433] border border-fuchsia-500/40 rounded px-2 py-1.5 flex items-center justify-between gap-1 shadow-sm">
+								<div className="flex items-center gap-1.5 min-w-0">
+									<Sparkles className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
+									<span className="text-[11px] text-fuchsia-200 font-medium truncate">
+										Magic Outro (Cosmic Fluid Burst)
+									</span>
+								</div>
+								<span className="text-[8.5px] font-mono text-fuchsia-300 shrink-0 bg-black/50 px-1.5 py-0.5 rounded border border-fuchsia-700/40 font-bold">
+									+4.1s END
 								</span>
 							</div>
-							<span className="text-[8.5px] font-mono text-cyan-300 shrink-0 bg-black/50 px-1.5 py-0.5 rounded border border-cyan-700/40 font-bold">
-								✓ ACTIVE FRAMING
-							</span>
 						</div>
-					</div>
+					) : (
+						<div className="flex items-center gap-1.5">
+							<div className="w-12 shrink-0 flex items-center justify-between px-1.5 py-1 bg-[#12141a] rounded border border-[#1e222c]">
+								<span className="text-[10px] font-mono font-bold text-cyan-300">
+									B1
+								</span>
+								<div className="flex items-center gap-0.5 text-slate-500">
+									<Lock className="w-2.5 h-2.5" />
+									<Square className="w-2.5 h-2.5 text-cyan-400/70" />
+								</div>
+							</div>
+							<div className="flex-1 min-w-0 bg-[#0e141a] border border-cyan-800/50 rounded px-2 py-1.5 flex items-center justify-between gap-1 shadow-sm">
+								<div className="flex items-center gap-1.5 min-w-0">
+									<Square className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+									<span className="text-[11px] text-slate-200 font-mono font-medium truncate">
+										black.jpg Base Canvas Layer
+									</span>
+								</div>
+								<span className="text-[8.5px] font-mono text-cyan-300 shrink-0 bg-black/50 px-1.5 py-0.5 rounded border border-cyan-700/40 font-bold">
+									✓ ACTIVE FRAMING
+								</span>
+							</div>
+						</div>
+					)}
 				</div>
 			)}
 		</div>

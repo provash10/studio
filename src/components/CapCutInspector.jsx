@@ -214,45 +214,61 @@ export default function CapCutInspector({
 
 	return (
 		<div className="h-full flex flex-col bg-[#141518] border-l border-[#212328] select-none text-xs overflow-hidden">
-			{/* Top Bar: Mode Switcher Header (Auto vs Manual) */}
+			{/* Top Bar: Mode Switcher Header */}
 			<div className="h-10 bg-[#16171b] border-b border-[#212328] px-3 flex items-center justify-between text-slate-400 shrink-0">
 				<div className="flex items-center gap-1.5 min-w-0">
-					<Shield className={`w-3.5 h-3.5 shrink-0 ${editMode === "auto" ? "text-emerald-400" : "text-[#00e5ff]"}`} />
-					<span className="font-bold text-white text-[11px] truncate">
-						{editMode === "auto" ? "Auto Anti-Copyright" : "Manual Anti-Copyright"}
-					</span>
+					{category === "magic" ? (
+						<>
+							<Wand2 className="w-3.5 h-3.5 shrink-0 text-fuchsia-400" />
+							<span className="font-bold text-white text-[11px] truncate">
+								Magic Video Studio
+							</span>
+							<span className="text-[9px] text-fuchsia-300 font-mono bg-fuchsia-500/15 px-1.5 py-0.5 rounded border border-fuchsia-500/40 font-bold ml-1">
+								Original Quality
+							</span>
+						</>
+					) : (
+						<>
+							<Shield className={`w-3.5 h-3.5 shrink-0 ${editMode === "auto" ? "text-emerald-400" : "text-[#00e5ff]"}`} />
+							<span className="font-bold text-white text-[11px] truncate">
+								{editMode === "auto" ? "Auto Anti-Copyright" : "Manual Anti-Copyright"}
+							</span>
+						</>
+					)}
 				</div>
 
-				{/* ⚡ Auto vs ⚙️ Manual Mode Switcher Pill */}
-				<div className="flex items-center bg-[#0e1014] p-0.5 rounded-lg border border-[#262933] shrink-0">
-					<button
-						type="button"
-						onClick={() => setEditMode && setEditMode("auto")}
-						className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
-							editMode === "auto"
-								? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-sm"
-								: "text-slate-400 hover:text-white"
-						}`}
-						title="Auto Mode: All 8 safeguards automatically applied"
-					>
-						<Zap className="w-3 h-3 text-emerald-400" />
-						<span>Auto</span>
-					</button>
+				{/* ⚡ Auto vs ⚙️ Manual Mode Switcher Pill (Non-magic only) */}
+				{category !== "magic" && (
+					<div className="flex items-center bg-[#0e1014] p-0.5 rounded-lg border border-[#262933] shrink-0">
+						<button
+							type="button"
+							onClick={() => setEditMode && setEditMode("auto")}
+							className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+								editMode === "auto"
+									? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-sm"
+									: "text-slate-400 hover:text-white"
+							}`}
+							title="Auto Mode: All 8 safeguards automatically applied"
+						>
+							<Zap className="w-3 h-3 text-emerald-400" />
+							<span>Auto</span>
+						</button>
 
-					<button
-						type="button"
-						onClick={() => setEditMode && setEditMode("manual")}
-						className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
-							editMode === "manual"
-								? "bg-[#00e5ff]/20 text-[#00e5ff] border border-[#00e5ff]/50 shadow-sm"
-								: "text-slate-400 hover:text-white"
-						}`}
-						title="Manual Mode: Manually check, uncheck and adjust sliders"
-					>
-						<Sliders className="w-3 h-3 text-[#00e5ff]" />
-						<span>Manual</span>
-					</button>
-				</div>
+						<button
+							type="button"
+							onClick={() => setEditMode && setEditMode("manual")}
+							className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+								editMode === "manual"
+									? "bg-[#00e5ff]/20 text-[#00e5ff] border border-[#00e5ff]/50 shadow-sm"
+									: "text-slate-400 hover:text-white"
+							}`}
+							title="Manual Mode: Manually check, uncheck and adjust sliders"
+						>
+							<Sliders className="w-3 h-3 text-[#00e5ff]" />
+							<span>Manual</span>
+						</button>
+					</div>
+				)}
 			</div>
 
 			{/* 4 Tracks / Layers (V1, A1, A2, B1) Fixed Top Accordion with Down Arrow */}
@@ -269,6 +285,7 @@ export default function CapCutInspector({
 					bgmEnabled={bgmEnabled}
 					blackBgLayer={blackBgLayer}
 					initialOpen={false}
+					category={category}
 				/>
 			</div>
 
@@ -372,8 +389,8 @@ export default function CapCutInspector({
 						</div>
 					)}
 
-					{/* 0. Manual Anti-Copyright Controls (Visible in Manual Mode) */}
-					{editMode === "manual" && (
+					{/* 0. Manual Anti-Copyright Controls (Visible in Manual Mode, Non-Magic only) */}
+					{category !== "magic" && editMode === "manual" && (
 						<div className="bg-[#15171d] border border-[#00e5ff]/50 rounded-xl p-3 flex flex-col gap-3 shadow-lg">
 							<div className="flex items-center justify-between pb-2 border-b border-[#242834]">
 								<div className="flex items-center gap-1.5 text-xs font-bold text-white">

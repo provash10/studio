@@ -44,9 +44,9 @@ export default function CapCutStudioApp({ category = "main" }) {
 	};
 
 	// Left Editing Checklist States
-	const [blackBgLayer, setBlackBgLayer] = useState(true); // black.jpg solid layer
-	const [videoScale, setVideoScale] = useState(94); // 94% scale
-	const [overlayChroma, setOverlayChroma] = useState(true);
+	const [blackBgLayer, setBlackBgLayer] = useState(category === "magic" ? false : true); // black.jpg solid layer (disabled in magic mode)
+	const [videoScale, setVideoScale] = useState(category === "magic" ? 100 : 94); // 100% scale in magic, 94% scale in copyright mode
+	const [overlayChroma, setOverlayChroma] = useState(category === "magic" ? false : true);
 	const [autoTrim40s, setAutoTrim40s] = useState(false);
 	const [trimStart, setTrimStart] = useState(0);
 	const [trimEnd, setTrimEnd] = useState(0);
@@ -58,18 +58,18 @@ export default function CapCutStudioApp({ category = "main" }) {
 	});
 
 	// Right Editing Checklist States
-	const [mirror, setMirror] = useState(true);
-	const [applyZoom, setApplyZoom] = useState(true); // Safe 2% zoom with top-anchor headroom protection enabled by default
-	const [colorFilter, setColorFilter] = useState("cinematic");
-	const [brightness, setBrightness] = useState(0.03);
-	const [contrast, setContrast] = useState(1.05);
-	const [saturation, setSaturation] = useState(1.08);
-	const [muteOriginalAudio, setMuteOriginalAudio] = useState(category === "magic" ? false : true); // In Magic, keep original sound by default
+	const [mirror, setMirror] = useState(category === "magic" ? false : true);
+	const [applyZoom, setApplyZoom] = useState(category === "magic" ? false : true);
+	const [colorFilter, setColorFilter] = useState(category === "magic" ? "none" : "cinematic");
+	const [brightness, setBrightness] = useState(category === "magic" ? 0.0 : 0.03);
+	const [contrast, setContrast] = useState(category === "magic" ? 1.0 : 1.05);
+	const [saturation, setSaturation] = useState(category === "magic" ? 1.0 : 1.08);
+	const [muteOriginalAudio, setMuteOriginalAudio] = useState(false); // In Magic, keep original sound by default
 	const [originalAudioVolume, setOriginalAudioVolume] = useState(1.0); // 1.0 = 100% original sound volume
 	const [bgmEnabled, setBgmEnabled] = useState(true);
 	const [bgmTrackName, setBgmTrackName] = useState(category === "magic" ? "bg2.mp4" : "bg3.mp4");
 	const [bgmVolume, setBgmVolume] = useState(category === "magic" ? 0.08 : 0.12);
-	const [metadataClean, setMetadataClean] = useState(true);
+	const [metadataClean, setMetadataClean] = useState(category === "magic" ? false : true);
 
 	// Text & Sticker Overlays
 	const [textOverlay, setTextOverlay] = useState("WAIT FOR IT... 🔥");
@@ -383,24 +383,26 @@ export default function CapCutStudioApp({ category = "main" }) {
 						resolution,
 						trim: { enabled: false, start: 0, end: bDuration },
 						autoCaption: bCaptions || { enabled: false, segments: [] },
-						mirror,
-						blackBgLayer,
-						videoScale,
-						applyZoom,
-						colorFilter,
-						brightness,
-						contrast,
-						saturation,
+						mirror: isMagic ? false : mirror,
+						blackBgLayer: isMagic ? false : blackBgLayer,
+						videoScale: isMagic ? 100 : videoScale,
+						applyZoom: isMagic ? false : applyZoom,
+						colorFilter: isMagic ? "none" : colorFilter,
+						brightness: isMagic ? 0.0 : brightness,
+						contrast: isMagic ? 1.0 : contrast,
+						saturation: isMagic ? 1.0 : saturation,
 						speedShift: false,
 						videoSpeed: 1.0,
 						muteOriginalAudio: isMagic ? Boolean(muteOriginalAudio) : (editMode === "auto" ? true : Boolean(muteOriginalAudio)),
 						originalAudioVolume: isMagic
 							? (muteOriginalAudio ? 0.0 : (Number(originalAudioVolume) || 1.0))
 							: ((editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0)),
+						applyAudioEqualizer: isMagic ? false : true,
+						stereoDelay: isMagic ? 0 : 20,
 						bgmEnabled: Boolean(bgmEnabled),
 						bgmTrackName: bgmTrackName || (isMagic ? "bg2.mp4" : "bg3.mp4"),
 						bgmVolume: isMagic ? (Number(bgmVolume) || 0.08) : 0.12,
-						metadataClean: true,
+						metadataClean: isMagic ? false : true,
 						voiceoverEnabled: Boolean(bVoiceFile),
 						voiceoverFileName: bVoiceFile,
 						voiceoverVolume: 1.4,
@@ -801,26 +803,26 @@ export default function CapCutStudioApp({ category = "main" }) {
 					},
 					cliffhangerHook,
 					autoCaption: isMagic ? { enabled: false, segments: [] } : captionPayload,
-					mirror,
-					blackBgLayer,
-					videoScale,
-					applyZoom,
-					colorFilter,
-					brightness,
-					contrast,
-					saturation,
-					speedShift: true,
-					videoSpeed,
+					mirror: isMagic ? false : mirror,
+					blackBgLayer: isMagic ? false : blackBgLayer,
+					videoScale: isMagic ? 100 : videoScale,
+					applyZoom: isMagic ? false : applyZoom,
+					colorFilter: isMagic ? "none" : colorFilter,
+					brightness: isMagic ? 0.0 : brightness,
+					contrast: isMagic ? 1.0 : contrast,
+					saturation: isMagic ? 1.0 : saturation,
+					speedShift: isMagic ? false : true,
+					videoSpeed: isMagic ? 1.0 : videoSpeed,
 					muteOriginalAudio: isMagic ? Boolean(muteOriginalAudio) : (editMode === "auto" ? true : Boolean(muteOriginalAudio)),
 					originalAudioVolume: isMagic
 						? (muteOriginalAudio ? 0.0 : (Number(originalAudioVolume) || 1.0))
 						: ((editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0)),
-					applyAudioEqualizer: true,
-					stereoDelay: 20,
+					applyAudioEqualizer: isMagic ? false : true,
+					stereoDelay: isMagic ? 0 : 20,
 					bgmEnabled: Boolean(bgmEnabled),
 					bgmTrackName: bgmTrackName || (isMagic ? "bg2.mp4" : "bg3.mp4"),
 					bgmVolume: isMagic ? (Number(bgmVolume) || 0.08) : (currentVoice ? 0.12 : (bgmVolume || 0.25)),
-					metadataClean: true,
+					metadataClean: isMagic ? false : true,
 					voiceoverEnabled: Boolean(currentVoice),
 					voiceoverFileName: currentVoice,
 					voiceoverVolume: voiceoverVolume || 1.4,
@@ -939,6 +941,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 				{/* Column 1: Left Media Shelf & Left Editing Checklist (Expanded to 410px to perfectly fit CapCut top tools and media shelf) */}
 				<div className="w-[410px] h-full shrink-0">
 					<CapCutMediaLibrary
+						category={category}
 						onFileUpload={handleFileUpload}
 						batchQueue={batchQueue}
 						onBatchUpload={handleBatchUpload}

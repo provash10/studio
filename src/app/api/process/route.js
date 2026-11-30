@@ -315,20 +315,23 @@ export async function POST(request) {
 		}
 
 		// 4. Color Grading & Equalization (Brightness, Contrast, Saturation)
-		const b = brightness.toFixed(2);
-		const c = contrast.toFixed(2);
-		const s = saturation.toFixed(2);
-		let colorGrade = `eq=brightness=${b}:contrast=${c}:saturation=${s}`;
+		const b = Number(brightness) || 0;
+		const c = Number(contrast) ?? 1;
+		const s = Number(saturation) ?? 1;
+		const hasColorChange = Math.abs(b) > 0.001 || Math.abs(c - 1.0) > 0.001 || Math.abs(s - 1.0) > 0.001 || (colorFilter && colorFilter !== "none" && colorFilter !== "normal");
 
-		if (colorFilter === "cinematic") {
-			colorGrade += ",curves=all='0/0 0.5/0.46 1/0.95'";
-		} else if (colorFilter === "vivid") {
-			colorGrade += ",curves=all='0/0 0.5/0.55 1/1'";
-		} else if (colorFilter === "warm") {
-			colorGrade += ",colorbalance=rs=0.08:gs=0.02:bs=-0.06";
+		if (hasColorChange) {
+			let colorGrade = `eq=brightness=${b.toFixed(2)}:contrast=${c.toFixed(2)}:saturation=${s.toFixed(2)}`;
+			if (colorFilter === "cinematic") {
+				colorGrade += ",curves=all='0/0 0.5/0.46 1/0.95'";
+			} else if (colorFilter === "vivid") {
+				colorGrade += ",curves=all='0/0 0.5/0.55 1/1'";
+			} else if (colorFilter === "warm") {
+				colorGrade += ",colorbalance=rs=0.08:gs=0.02:bs=-0.06";
+			}
+			filters.push(`${baseV}${colorGrade}[vcolor]`);
+			baseV = "[vcolor]";
 		}
-		filters.push(`${baseV}${colorGrade}[vcolor]`);
-		baseV = "[vcolor]";
 
 		// 5. Black Background Layer & Framing (The Arman Raj Red-Mark CapCut Method)
 		if (blackBgLayer) {
