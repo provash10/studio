@@ -1,0 +1,28 @@
+{
+  "id": "divine-aura-gold",
+  "name": "Celestial Golden Divine Aura",
+  "description": "Breathing golden celestial aura with sunbeams radiating behind the subject.",
+  "effectId": "pulsing-aura",
+  "version": "1.0.0",
+  "settings": {
+    "size": 512,
+    "fps": 15,
+    "duration": 2.5,
+    "bgType": "black",
+    "bgColor": "#000000",
+    "intensity": 85,
+    "speed": 1.0,
+    "glowSize": 75,
+    "glowColor": "#ffdf80",
+    "particleCount": 60,
+    "palette": "gold",
+    "dither": true,
+    "maxColors": 128,
+    "originX": 0.5,
+    "originY": 0.5,
+    "subjectScale": 0.82,
+    "featherEdge": true,
+    "showBanner": false,
+    "bannerText": "ONE LIKE ❤️"
+  }
+}

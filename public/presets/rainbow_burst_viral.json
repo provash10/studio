@@ -1,0 +1,28 @@
+{
+  "id": "rainbow-burst-viral",
+  "name": "PicMix Viral Rainbow Burst",
+  "description": "Explosive radial rainbow sparks shooting outward behind subject on deep black background.",
+  "effectId": "rainbow-burst",
+  "version": "1.0.0",
+  "settings": {
+    "size": 512,
+    "fps": 15,
+    "duration": 2,
+    "bgType": "black",
+    "bgColor": "#000000",
+    "intensity": 90,
+    "speed": 1.0,
+    "glowSize": 65,
+    "glowColor": "#ffffff",
+    "particleCount": 180,
+    "palette": "rainbow",
+    "dither": true,
+    "maxColors": 128,
+    "originX": 0.5,
+    "originY": 0.48,
+    "subjectScale": 0.85,
+    "featherEdge": true,
+    "showBanner": false,
+    "bannerText": "ONE LIKE ❤️"
+  }
+}

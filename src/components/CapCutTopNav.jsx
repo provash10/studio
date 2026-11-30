@@ -17,16 +17,16 @@ import {
 
 export default function CapCutTopNav({
 	projectTitle = "1124 (2)",
-	onExport,
+	onExport = () => {},
 	isExporting = false,
 	hasVideo = false,
 	editMode = "auto",
-	setEditMode,
+	setEditMode = () => {},
 	aspectRatio = "9:16",
-	setAspectRatio,
+	setAspectRatio = () => {},
 	videoType = "shorts",
-	setVideoType,
-	onOpenFolder,
+	setVideoType = () => {},
+	onOpenFolder = () => {},
 }) {
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
 	const menuRef = useRef(null);
@@ -46,6 +46,7 @@ export default function CapCutTopNav({
 		{ name: "Main Menu", path: "/", icon: "🎬" },
 		{ name: "ASMR", path: "/asmr", icon: "🎧" },
 		{ name: "Magic", path: "/magic", icon: "🪄" },
+		{ name: "GIF Studio (Canvas 2D)", path: "/gif-studio", icon: "✨" },
 		{ name: "Community GIF", path: "/community", icon: "🖼️" },
 	];
 
