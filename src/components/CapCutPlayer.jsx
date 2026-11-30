@@ -68,6 +68,7 @@ export default function CapCutPlayer({
 	previewMode = "raw", // 'raw' or 'copyright_free'
 	setPreviewMode,
 	onExport,
+	category = "main",
 }) {
 	const videoRef = useRef(null);
 	const voiceAudioRef = useRef(null);
@@ -364,7 +365,11 @@ export default function CapCutPlayer({
 						) : (
 							<>
 								<Zap className="w-3.5 h-3.5 fill-current" />
-								<span>{processedVideoUrl ? "Re-Create Video" : "⚡ Create Video"}</span>
+								<span>
+									{category === "magic"
+										? (processedVideoUrl ? "🪄 Re-Create Magic Video" : "🪄 Create Magic Video")
+										: (processedVideoUrl ? "Re-Create Video" : "⚡ Create Video")}
+								</span>
 							</>
 						)}
 					</button>

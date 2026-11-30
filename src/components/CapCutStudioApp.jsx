@@ -64,11 +64,11 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [brightness, setBrightness] = useState(0.03);
 	const [contrast, setContrast] = useState(1.05);
 	const [saturation, setSaturation] = useState(1.08);
-	const [muteOriginalAudio, setMuteOriginalAudio] = useState(true); // 100% Mute for zero copyright
+	const [muteOriginalAudio, setMuteOriginalAudio] = useState(category === "magic" ? false : true); // In Magic, keep original sound by default
 	const [originalAudioVolume, setOriginalAudioVolume] = useState(1.0); // 1.0 = 100% original sound volume
 	const [bgmEnabled, setBgmEnabled] = useState(true);
-	const [bgmTrackName, setBgmTrackName] = useState("bg3.mp4");
-	const [bgmVolume, setBgmVolume] = useState(0.12);
+	const [bgmTrackName, setBgmTrackName] = useState(category === "magic" ? "bg2.mp4" : "bg3.mp4");
+	const [bgmVolume, setBgmVolume] = useState(category === "magic" ? 0.08 : 0.12);
 	const [metadataClean, setMetadataClean] = useState(true);
 
 	// Text & Sticker Overlays
@@ -86,7 +86,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	// Auto Captions (Subtitles) State
 	const [currentScript, setCurrentScript] = useState("");
 	const [autoCaption, setAutoCaption] = useState({
-		enabled: true, // Enabled by default for modern viral shorts/reels!
+		enabled: category !== "magic", // Enabled by default for standard shorts, disabled in magic mode
 		style: "typewriter_clean", // 'typewriter_clean' (Font 9 Bold Italic, no border/bg), 'viral_yellow', 'classic_white', 'neon_cyan', 'green_meme'
 		position: "bottom", // 'bottom', 'center', 'top'
 		scale: 1.0,
@@ -96,7 +96,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	});
 
 	// Voiceover States
-	const [voiceoverEnabled, setVoiceoverEnabled] = useState(true);
+	const [voiceoverEnabled, setVoiceoverEnabled] = useState(category !== "magic");
 	const [voiceoverFileName, setVoiceoverFileName] = useState(null);
 	const [voiceoverVolume, setVoiceoverVolume] = useState(1.4);
 	const [voiceProvider, setVoiceProvider] = useState("edge"); // 'edge' (free), 'elevenlabs' (paid), 'system'
@@ -253,12 +253,12 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 	};
 
-	// Auto-populate captions whenever a video is loaded and captions are empty
+	// Auto-populate captions whenever a video is loaded and captions are empty (disabled for magic category)
 	useEffect(() => {
-		if (videoFilename && autoCaption.segments.length === 0) {
+		if (category !== "magic" && videoFilename && autoCaption.segments.length === 0) {
 			handleGenerateAutoCaptions();
 		}
-	}, [videoFilename]);
+	}, [videoFilename, category]);
 
 	// Batch / Bulk Video Upload Handler
 	const handleBatchUpload = (files) => {
@@ -312,64 +312,67 @@ export default function CapCutStudioApp({ category = "main" }) {
 					prev.map((it) => (it.id === item.id ? { ...it, status: "processing" } : it))
 				);
 
-				// 2. Generate Vision script
+				// 2. Generate Vision script & 3. Synthesize voice (Skipped in Magic mode)
 				let bScript = "";
-				try {
-					const sRes = await fetch("/api/ai/script", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							prompt: item.name,
-							language: selectedVoice.startsWith("bn-") ? "bn" : "en",
-							provider: "auto",
-							videoTitle: item.name,
-							videoFilename: bFilename,
-							videoType,
-							duration: bDuration,
-							videoSpeed: 1.0,
-							trimStart: 0,
-							trimEnd: bDuration,
-						}),
-					});
-					const sData = await sRes.json();
-					bScript = sData.script || "";
-				} catch {}
-
-				if (!bScript) {
-					bScript = selectedVoice.startsWith("bn-")
-						? "ভিডিওটির ক্লাইম্যাক্স মুহূর্ত লক্ষ্য করুন, যা ঘটবে তা সত্যিই অবিশ্বাস্য!"
-						: "Watch closely right now! You won't believe what happens next in this scene!";
-				}
-
-				// 3. Synthesize voice
 				let bVoiceFile = null;
 				let bCaptions = null;
-				try {
-					const ttsRes = await fetch("/api/ai/tts", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							text: bScript,
-							provider: voiceProvider,
-							voice: selectedVoice,
-							voiceId: selectedVoice,
-							rate: 1.0,
-						}),
-					});
-					const ttsData = await ttsRes.json();
-					if (ttsData.success && ttsData.fileName) {
-						bVoiceFile = ttsData.fileName;
-						if (ttsData.segments && ttsData.segments.length > 0) {
-							bCaptions = {
-								enabled: autoCaption.enabled,
-								segments: ttsData.segments,
-								style: autoCaption.style || "viral_yellow",
-							};
-						}
+
+				if (category !== "magic") {
+					try {
+						const sRes = await fetch("/api/ai/script", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								prompt: item.name,
+								language: selectedVoice.startsWith("bn-") ? "bn" : "en",
+								provider: "auto",
+								videoTitle: item.name,
+								videoFilename: bFilename,
+								videoType,
+								duration: bDuration,
+								videoSpeed: 1.0,
+								trimStart: 0,
+								trimEnd: bDuration,
+							}),
+						});
+						const sData = await sRes.json();
+						bScript = sData.script || "";
+					} catch {}
+
+					if (!bScript) {
+						bScript = selectedVoice.startsWith("bn-")
+							? "ভিডিওটির ক্লাইম্যাক্স মুহূর্ত লক্ষ্য করুন, যা ঘটবে তা সত্যিই অবিশ্বাস্য!"
+							: "Watch closely right now! You won't believe what happens next in this scene!";
 					}
-				} catch {}
+
+					try {
+						const ttsRes = await fetch("/api/ai/tts", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								text: bScript,
+								provider: voiceProvider,
+								voice: selectedVoice,
+								voiceId: selectedVoice,
+								rate: 1.0,
+							}),
+						});
+						const ttsData = await ttsRes.json();
+						if (ttsData.success && ttsData.fileName) {
+							bVoiceFile = ttsData.fileName;
+							if (ttsData.segments && ttsData.segments.length > 0) {
+								bCaptions = {
+									enabled: autoCaption.enabled,
+									segments: ttsData.segments,
+									style: autoCaption.style || "viral_yellow",
+								};
+							}
+						}
+					} catch {}
+				}
 
 				// 4. Render with FFmpeg
+				const isMagic = category === "magic";
 				const procRes = await fetch("/api/process", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -390,22 +393,24 @@ export default function CapCutStudioApp({ category = "main" }) {
 						saturation,
 						speedShift: false,
 						videoSpeed: 1.0,
-						muteOriginalAudio: editMode === "auto" ? true : Boolean(muteOriginalAudio),
-						originalAudioVolume: (editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0),
-						bgmEnabled: editMode === "auto" ? true : Boolean(bgmEnabled),
-						bgmTrackName: bgmTrackName || "bg3.mp4",
-						bgmVolume: 0.12,
+						muteOriginalAudio: isMagic ? Boolean(muteOriginalAudio) : (editMode === "auto" ? true : Boolean(muteOriginalAudio)),
+						originalAudioVolume: isMagic
+							? (muteOriginalAudio ? 0.0 : (Number(originalAudioVolume) || 1.0))
+							: ((editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0)),
+						bgmEnabled: Boolean(bgmEnabled),
+						bgmTrackName: bgmTrackName || (isMagic ? "bg2.mp4" : "bg3.mp4"),
+						bgmVolume: isMagic ? (Number(bgmVolume) || 0.08) : 0.12,
 						metadataClean: true,
 						voiceoverEnabled: Boolean(bVoiceFile),
 						voiceoverFileName: bVoiceFile,
 						voiceoverVolume: 1.4,
 						fps: exportFps,
 						magicOutro: {
-							enabled: category === "magic" && magicOutroEnabled,
+							enabled: isMagic && magicOutroEnabled,
 							clipFilename: magicClipFilename || "default_magic_outro.mp4",
 						},
 						ctaOverlays: {
-							enabled: category === "magic" && ctaOverlaysEnabled,
+							enabled: isMagic && ctaOverlaysEnabled,
 							showSubscribe: true,
 							showLike: true,
 							showShare: true,
@@ -483,8 +488,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 					});
 				}
 
-				// Automatically generate timed auto captions immediately on upload
-				handleGenerateAutoCaptions(data.filename, videoDur);
+				// Automatically generate timed auto captions immediately on upload (non-magic only)
+				if (category !== "magic") {
+					handleGenerateAutoCaptions(data.filename, videoDur);
+				}
 			} else {
 				setErrorMessage(data.error || "Upload failed");
 			}
@@ -664,15 +671,16 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setErrorMessage("");
 
 		try {
-			// If re-creating video or options.forceNewVoice is passed, generate fresh voice & script
-			const shouldSynthesizeVoice = Boolean(options?.forceNewVoice) || !voiceoverFileName || Boolean(processedVideoUrl);
-			let currentVoice = shouldSynthesizeVoice ? null : voiceoverFileName;
-			let voiceActive = voiceoverEnabled;
-			let currentGeneratedScript = currentScript;
-			let captionPayload = { ...autoCaption };
+			const isMagic = category === "magic";
+			// If re-creating video or options.forceNewVoice is passed, generate fresh voice & script (non-magic only)
+			const shouldSynthesizeVoice = !isMagic && (Boolean(options?.forceNewVoice) || !voiceoverFileName || Boolean(processedVideoUrl));
+			let currentVoice = shouldSynthesizeVoice ? null : (isMagic ? null : voiceoverFileName);
+			let voiceActive = isMagic ? false : voiceoverEnabled;
+			let currentGeneratedScript = isMagic ? "" : currentScript;
+			let captionPayload = isMagic ? { enabled: false, segments: [] } : { ...autoCaption };
 
-			// Automatically generate AI script & synthesize ElevenLabs/Edge-TTS voiceover
-			if (shouldSynthesizeVoice || !currentVoice) {
+			// Automatically generate AI script & synthesize ElevenLabs/Edge-TTS voiceover (non-magic only)
+			if (!isMagic && (shouldSynthesizeVoice || !currentVoice)) {
 				setCreatingStatus("1/3 Watching video scenes with AI Vision & writing commentary...");
 				let script = "";
 				try {
@@ -747,8 +755,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 				}
 			}
 
-			// If captions were not already populated by voice synthesis, generate them
-			if (autoCaption.enabled && (!captionPayload.segments || captionPayload.segments.length === 0)) {
+			// If captions were not already populated by voice synthesis, generate them (non-magic only)
+			if (!isMagic && autoCaption.enabled && (!captionPayload.segments || captionPayload.segments.length === 0)) {
 				try {
 					const textForCaptions = currentGeneratedScript || currentScript || (selectedVoice.startsWith("bn-") ? "ভিডিওটির ক্লাইম্যাক্স মুহূর্ত লক্ষ্য করুন!" : "Wait for it! Watch this incredible video right now!");
 					const approxSpeechDur = Math.max(3, textForCaptions.split(/\s+/).length / 2.4);
@@ -776,7 +784,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 				}
 			}
 
-			setCreatingStatus("3/3 Rendering anti-copyright video with FFmpeg...");
+			setCreatingStatus(isMagic ? "Rendering Magic Video (Safeguards + CTA + Outro)..." : "3/3 Rendering anti-copyright video with FFmpeg...");
 			console.log("create video request initiated with anti-copyright filters and voiceover");
 			const res = await fetch("/api/process", {
 				method: "POST",
@@ -792,7 +800,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						end: trimEnd,
 					},
 					cliffhangerHook,
-					autoCaption: captionPayload,
+					autoCaption: isMagic ? { enabled: false, segments: [] } : captionPayload,
 					mirror,
 					blackBgLayer,
 					videoScale,
@@ -803,24 +811,26 @@ export default function CapCutStudioApp({ category = "main" }) {
 					saturation,
 					speedShift: true,
 					videoSpeed,
-					muteOriginalAudio: editMode === "auto" ? true : Boolean(muteOriginalAudio),
-					originalAudioVolume: (editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0),
+					muteOriginalAudio: isMagic ? Boolean(muteOriginalAudio) : (editMode === "auto" ? true : Boolean(muteOriginalAudio)),
+					originalAudioVolume: isMagic
+						? (muteOriginalAudio ? 0.0 : (Number(originalAudioVolume) || 1.0))
+						: ((editMode === "auto" || muteOriginalAudio) ? 0.0 : (Number(originalAudioVolume) || 1.0)),
 					applyAudioEqualizer: true,
 					stereoDelay: 20,
-					bgmEnabled: editMode === "auto" ? true : Boolean(bgmEnabled),
-					bgmTrackName: bgmTrackName || "bg3.mp4",
-					bgmVolume: currentVoice ? 0.12 : (bgmVolume || 0.25),
+					bgmEnabled: Boolean(bgmEnabled),
+					bgmTrackName: bgmTrackName || (isMagic ? "bg2.mp4" : "bg3.mp4"),
+					bgmVolume: isMagic ? (Number(bgmVolume) || 0.08) : (currentVoice ? 0.12 : (bgmVolume || 0.25)),
 					metadataClean: true,
 					voiceoverEnabled: Boolean(currentVoice),
 					voiceoverFileName: currentVoice,
 					voiceoverVolume: voiceoverVolume || 1.4,
 					fps: exportFps,
 					magicOutro: {
-						enabled: category === "magic" && magicOutroEnabled,
+						enabled: isMagic && magicOutroEnabled,
 						clipFilename: magicClipFilename || "default_magic_outro.mp4",
 					},
 					ctaOverlays: {
-						enabled: category === "magic" && ctaOverlaysEnabled,
+						enabled: isMagic && ctaOverlaysEnabled,
 						showSubscribe: true,
 						showLike: true,
 						showShare: true,
@@ -1069,6 +1079,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						previewMode={previewMode}
 						setPreviewMode={setPreviewMode}
 						onExport={handleExport}
+						category={category}
 					/>
 				</div>
 
