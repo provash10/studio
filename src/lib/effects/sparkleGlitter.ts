@@ -25,31 +25,16 @@ export const sparkleGlitterEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Background
-    renderBackground(ctx, width, height, settings, image);
-
-    // 2. Soft background aura
-    ctx.save();
-    const auraRadius = Math.min(width, height) * 0.45;
-    const grad = ctx.createRadialGradient(cx, cy, auraRadius * 0.2, cx, cy, auraRadius);
-    grad.addColorStop(0, 'rgba(255, 255, 240, 0.4)');
-    grad.addColorStop(0.5, getPaletteColor(settings.palette, 0.3, 0.15));
-    grad.addColorStop(1, 'transparent');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, auraRadius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 3. Draw Subject
+    // 1. Draw Image with 100% clarity from border to border
     drawSubject(ctx, image, width, height, settings);
 
-    // 4. Draw Twinkling Star Sparkles (Foreground + Ambient)
+    // 2. Draw Twinkling Star Sparkles in Screen Mode
     const count = settings.particleCount;
     const prng = createPRNG(777);
     const intensity = settings.intensity / 100;
 
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
 
     for (let i = 0; i < count; i++) {
       const rx = (prng() * 0.85 + 0.075) * width;

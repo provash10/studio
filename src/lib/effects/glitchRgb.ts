@@ -17,7 +17,10 @@ export const glitchRgbEffect: EffectModule = {
     const width = ctx.canvas.width;
     const height = ctx.canvas.height;
 
-    renderBackground(ctx, width, height, settings, image);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
 
     const shift = Math.sin(t * Math.PI * 8) * 8 * (settings.intensity / 100);
 
@@ -56,5 +59,6 @@ export const glitchRgbEffect: EffectModule = {
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
+    ctx.restore();
   },
 };

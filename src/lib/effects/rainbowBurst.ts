@@ -26,17 +26,18 @@ export const rainbowBurstEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Background
-    renderBackground(ctx, width, height, settings, image);
+    // 1. Draw Image with 100% crystal-clear clarity from border to border
+    drawSubject(ctx, image, width, height, settings);
 
-    // 2. Draw Rainbow Radial Rays Layer
+    // 2. Draw Rainbow Radial Rays Layer in Screen Mode (Lights up the background naturally)
     const count = settings.particleCount;
     const prng = createPRNG(42); // Seeded for deterministic seamless loop
     const maxRadius = Math.max(width, height) * 0.72;
-    const minRadius = 15; // Radiates from right behind the subject's center/chest
+    const minRadius = 15; // Radiates from behind the subject's center/chest
     const intensity = settings.intensity / 100;
 
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
 
     for (let i = 0; i < count; i++) {
@@ -97,10 +98,7 @@ export const rainbowBurstEffect: EffectModule = {
     }
     ctx.restore();
 
-    // 3. Draw Subject with soft glowing aura
-    drawSubject(ctx, image, width, height, settings);
-
-    // 4. Optional Top Banner
+    // 3. Optional Top Banner
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }

@@ -25,19 +25,20 @@ export const pulsingAuraEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Background
-    renderBackground(ctx, width, height, settings, image);
+    // 1. Draw Image with 100% clarity from border to border
+    drawSubject(ctx, image, width, height, settings);
 
     // 2. Breathing calculation (smooth sine wave for seamless loop)
     const breath = (Math.sin(t * Math.PI * 2 * settings.speed) + 1) / 2; // 0..1
     const pulseFactor = 0.85 + breath * 0.35; // 0.85 .. 1.20
 
-    // 3. Draw Radiant Aura Layers
+    // 3. Draw Radiant Aura Layers in Screen Blend Mode
     const baseRadius = Math.min(width, height) * 0.42 * (settings.glowSize / 50);
     const outerRadius = baseRadius * pulseFactor;
     const intensity = settings.intensity / 100;
 
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
 
     // Multi-layer volumetric glow
     const grad = ctx.createRadialGradient(cx, cy, baseRadius * 0.1, cx, cy, outerRadius);
@@ -107,10 +108,7 @@ export const pulsingAuraEffect: EffectModule = {
 
     ctx.restore();
 
-    // 4. Draw Subject
-    drawSubject(ctx, image, width, height, settings);
-
-    // 5. Banner
+    // 4. Banner
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }

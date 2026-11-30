@@ -18,14 +18,21 @@ export const fallingPetalsEffect: EffectModule = {
     const width = ctx.canvas.width;
     const height = ctx.canvas.height;
 
-    renderBackground(ctx, width, height, settings, image);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+
+    // 1. Draw Image 100% sharp from border to border
     drawSubject(ctx, image, width, height, settings);
 
+    // 2. Falling Petals
     const count = settings.particleCount;
     const prng = createPRNG(314);
     const intensity = settings.intensity / 100;
 
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < count; i++) {
       const startX = prng() * width;
       const phase = prng();
@@ -53,5 +60,6 @@ export const fallingPetalsEffect: EffectModule = {
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
+    ctx.restore();
   },
 };

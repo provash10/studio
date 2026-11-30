@@ -19,15 +19,21 @@ export const lightningElectricEffect: EffectModule = {
     const cx = width * settings.originX;
     const cy = height * settings.originY;
 
-    renderBackground(ctx, width, height, settings, image);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
 
-    // Draw electric bolts
+    // 1. Draw Image with 100% clarity from border to border
+    drawSubject(ctx, image, width, height, settings);
+
+    // 2. Draw electric bolts in Screen Mode
     const boltCount = 6;
     const prng = createPRNG(Math.floor(t * 12) + 1); // Changes every few frames deterministically
-    const intensity = settings.intensity / 100;
     const color = getPaletteColor(settings.palette, 0.7);
 
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
     ctx.strokeStyle = color;
     ctx.shadowColor = '#ffffff';
     ctx.shadowBlur = 12;
@@ -57,10 +63,9 @@ export const lightningElectricEffect: EffectModule = {
     }
     ctx.restore();
 
-    drawSubject(ctx, image, width, height, settings);
-
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
+    ctx.restore();
   },
 };

@@ -101,88 +101,16 @@ function createOffscreen(w: number, h: number): HTMLCanvasElement | OffscreenCan
   return c;
 }
 
-// Draw subject image preserving its exact natural shape, filling the frame from border to border
+// Draw subject image preserving its exact natural shape and 100% crystal-clear quality
 export function drawSubject(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   image: CanvasImageSource,
   canvasWidth: number,
   canvasHeight: number,
-  settings: Partial<EffectSettings>
+  _settings?: Partial<EffectSettings>
 ) {
-  const originX = settings.originX ?? 0.5;
-  const originY = settings.originY ?? 0.48;
-  const glowSize = settings.glowSize ?? 50;
-  const glowColor = settings.glowColor ?? '#ffffff';
-  const removeDarkBg = settings.removeDarkBg ?? true;
-  const lumaThreshold = (settings.lumaThreshold ?? 35) * 2.55;
-
-  const dw = canvasWidth;
-  const dh = canvasHeight;
-  const cx = canvasWidth * originX;
-  const cy = canvasHeight * originY;
-
   ctx.save();
-
-  // Draw soft luminous halo directly behind subject inside the image
-  if (glowSize > 0) {
-    const glowRadius = Math.max(dw, dh) * 0.55 * (glowSize / 50);
-    const radGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, glowRadius);
-    radGlow.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-    radGlow.addColorStop(0.35, 'rgba(255, 255, 230, 0.45)');
-    radGlow.addColorStop(0.7, 'rgba(255, 230, 160, 0.15)');
-    radGlow.addColorStop(1, 'rgba(255, 200, 100, 0)');
-
-    ctx.fillStyle = radGlow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, glowRadius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Check if we already have a cached processed image for this scale/settings
-  const cacheKey = `_cache_${dw}_${dh}_${removeDarkBg}_${Math.round(lumaThreshold)}`;
-  let subjectCanvas = (image as any)[cacheKey];
-
-  if (!subjectCanvas) {
-    const offCanvas = createOffscreen(dw, dh);
-    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-
-    if (offCtx) {
-      // Draw image filling the frame border-to-border exactly as provided
-      offCtx.drawImage(image, 0, 0, dw, dh);
-
-      // Remove Dark / Black Image Background so rays shine through the background of the image
-      if (removeDarkBg) {
-        try {
-          const imgData = offCtx.getImageData(0, 0, dw, dh);
-          const d = imgData.data;
-          for (let i = 0; i < d.length; i += 4) {
-            const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
-            if (lum < lumaThreshold) {
-              const alphaRatio = Math.max(0, (lum - 8) / Math.max(1, lumaThreshold - 8));
-              d[i + 3] = Math.round(d[i + 3] * alphaRatio);
-            }
-          }
-          offCtx.putImageData(imgData, 0, 0);
-        } catch (e) {
-          // Ignore if tainted canvas
-        }
-      }
-
-      subjectCanvas = offCanvas;
-      (image as any)[cacheKey] = offCanvas;
-    }
-  }
-
-  // Render original rectangular image onto canvas
-  const renderTarget = subjectCanvas || image;
-  ctx.save();
-  if (glowSize > 0) {
-    ctx.shadowColor = glowColor || 'rgba(255, 255, 255, 0.8)';
-    ctx.shadowBlur = Math.min(25, glowSize * 0.4);
-  }
-  ctx.drawImage(renderTarget, 0, 0, dw, dh);
-  ctx.restore();
-
+  ctx.drawImage(image, 0, 0, canvasWidth, canvasHeight);
   ctx.restore();
 }
 

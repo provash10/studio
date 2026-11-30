@@ -17,27 +17,28 @@ export const neonOutlineEffect: EffectModule = {
     const width = ctx.canvas.width;
     const height = ctx.canvas.height;
 
-    renderBackground(ctx, width, height, settings, image);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+
+    // 1. Draw Image with 100% clarity
+    drawSubject(ctx, image, width, height, settings);
 
     const pulse = loopSine(t * settings.speed);
     const glowColor = getPaletteColor(settings.palette, t * settings.speed);
 
-    // Multi-pass glowing neon silhouette
+    // 2. Multi-pass glowing neon silhouette in Screen Mode
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
     ctx.shadowColor = glowColor;
     ctx.shadowBlur = (settings.glowSize * 0.4 + pulse * 15) * (settings.intensity / 100);
-    drawSubject(ctx, image, width, height, {
-      ...settings,
-      glowSize: 0,
-      glowColor,
-    });
-    ctx.restore();
-
-    // Subject on top
     drawSubject(ctx, image, width, height, settings);
+    ctx.restore();
 
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
+    ctx.restore();
   },
 };

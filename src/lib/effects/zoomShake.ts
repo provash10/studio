@@ -24,7 +24,10 @@ export const zoomShakeEffect: EffectModule = {
     const shakeX = Math.sin(t * Math.PI * 16) * 4 * punch * (settings.intensity / 100);
     const shakeY = Math.cos(t * Math.PI * 16) * 4 * punch * (settings.intensity / 100);
 
-    renderBackground(ctx, width, height, settings, image);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
 
     ctx.save();
     ctx.translate(width / 2 + shakeX, height / 2 + shakeY);
@@ -37,5 +40,6 @@ export const zoomShakeEffect: EffectModule = {
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
+    ctx.restore();
   },
 };

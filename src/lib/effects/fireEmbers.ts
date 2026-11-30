@@ -20,10 +20,17 @@ export const fireEmbersEffect: EffectModule = {
     const cx = width * settings.originX;
     const cy = height * settings.originY;
 
-    renderBackground(ctx, width, height, settings, image);
-
-    // Warm radial glow at bottom
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+
+    // 1. Draw Image 100% sharp
+    drawSubject(ctx, image, width, height, settings);
+
+    // 2. Warm radial glow at bottom in Screen Mode
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
     const grad = ctx.createRadialGradient(cx, height, 20, cx, height * 0.6, width * 0.7);
     grad.addColorStop(0, 'rgba(255, 100, 20, 0.6)');
     grad.addColorStop(0.5, 'rgba(200, 40, 10, 0.25)');
@@ -32,15 +39,13 @@ export const fireEmbersEffect: EffectModule = {
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
 
-    // Draw Subject
-    drawSubject(ctx, image, width, height, settings);
-
-    // Rising deterministic embers
+    // 3. Rising deterministic embers in Screen Mode
     const count = settings.particleCount;
     const prng = createPRNG(456);
     const intensity = settings.intensity / 100;
 
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < count; i++) {
       const startX = prng() * width;
       const phase = prng();
@@ -72,5 +77,6 @@ export const fireEmbersEffect: EffectModule = {
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
+    ctx.restore();
   },
 };

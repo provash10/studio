@@ -664,23 +664,6 @@ export default function GifStudio() {
                 />
               </div>
 
-              {/* Subject Scale */}
-              <div>
-                <div className="flex justify-between text-xs text-slate-300 mb-1">
-                  <span>Subject Scale</span>
-                  <span className="font-mono text-rose-400">{Math.round(settings.subjectScale * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.4"
-                  max="1.1"
-                  step="0.02"
-                  value={settings.subjectScale}
-                  onChange={(e) => setSettings({ ...settings, subjectScale: Number(e.target.value) })}
-                  className="w-full accent-rose-500"
-                />
-              </div>
-
               {/* Origin Y Position */}
               <div>
                 <div className="flex justify-between text-xs text-slate-300 mb-1">
@@ -696,44 +679,6 @@ export default function GifStudio() {
                   onChange={(e) => setSettings({ ...settings, originY: Number(e.target.value) })}
                   className="w-full accent-rose-500"
                 />
-              </div>
-
-              {/* Natural Image Shape & Background Blend Controls */}
-              <div className="bg-[#181a24] p-2.5 rounded-lg border border-[#2b2f3e] space-y-2 mt-2">
-                <div className="text-[11px] font-bold text-slate-200 flex items-center justify-between">
-                  <span>Image Frame & Background Blend</span>
-                  <span className="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-mono">
-                    ORIGINAL BORDER
-                  </span>
-                </div>
-
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={settings.removeDarkBg}
-                    onChange={(e) => setSettings({ ...settings, removeDarkBg: e.target.checked })}
-                    className="rounded accent-rose-500"
-                  />
-                  <span>Cut Dark Background (Rays appear behind subject)</span>
-                </label>
-
-                {settings.removeDarkBg && (
-                  <div>
-                    <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-                      <span>Cutout Sensitivity (Threshold)</span>
-                      <span className="font-mono text-rose-400">{settings.lumaThreshold}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="10"
-                      max="70"
-                      step="2"
-                      value={settings.lumaThreshold}
-                      onChange={(e) => setSettings({ ...settings, lumaThreshold: Number(e.target.value) })}
-                      className="w-full accent-rose-500"
-                    />
-                  </div>
-                )}
               </div>
             </div>
           </div>
