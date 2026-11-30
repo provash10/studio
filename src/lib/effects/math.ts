@@ -101,7 +101,7 @@ function createOffscreen(w: number, h: number): HTMLCanvasElement | OffscreenCan
   return c;
 }
 
-// Draw subject image preserving its exact natural shape and 100% crystal-clear quality
+// Draw subject image in FRONT (Samne) while style is in BACK (Pisone)
 export function drawSubject(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   image: CanvasImageSource,
@@ -109,8 +109,69 @@ export function drawSubject(
   canvasHeight: number,
   _settings?: Partial<EffectSettings>
 ) {
+  const dw = canvasWidth;
+  const dh = canvasHeight;
+  const cx = dw * 0.5;
+  const cy = dh * 0.48;
+
+  // Cache processed subject so 60 FPS animation is instant
+  const cacheKey = `_subject_front_${dw}_${dh}`;
+  let processed = (image as any)[cacheKey];
+
+  if (!processed) {
+    const offCanvas = createOffscreen(dw, dh);
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+
+    if (offCtx) {
+      offCtx.drawImage(image, 0, 0, dw, dh);
+
+      try {
+        const imgData = offCtx.getImageData(0, 0, dw, dh);
+        const d = imgData.data;
+
+        // Sample 4 outer corners to detect dark background
+        const c1 = (d[0] + d[1] + d[2]) / 3;
+        const c2 = (d[(dw - 1) * 4] + d[(dw - 1) * 4 + 1] + d[(dw - 1) * 4 + 2]) / 3;
+        const c3 = (d[(dh - 1) * dw * 4] + d[(dh - 1) * dw * 4 + 1] + d[(dh - 1) * dw * 4 + 2]) / 3;
+        const c4 = (d[(dw * dh - 1) * 4] + d[(dw * dh - 1) * 4 + 1] + d[(dw * dh - 1) * 4 + 2]) / 3;
+        const avgCorner = (c1 + c2 + c3 + c4) / 4;
+
+        // If outer background is dark, key out the outer background
+        // while strictly preserving the central subject's face, eyes and body 100% opaque!
+        if (avgCorner < 55) {
+          for (let y = 0; y < dh; y++) {
+            const dy = (y - cy) / (dh * 0.5);
+            for (let x = 0; x < dw; x++) {
+              const dx = (x - cx) / (dw * 0.5);
+              const distSq = dx * dx + dy * dy;
+
+              // Subject core is 100% protected and solid
+              if (distSq < 0.22) continue;
+
+              const idx = (y * dw + x) * 4;
+              const lum = d[idx] * 0.299 + d[idx + 1] * 0.587 + d[idx + 2] * 0.114;
+
+              if (lum < 48) {
+                const borderFactor = Math.min(1.0, (distSq - 0.22) / 0.35);
+                const alphaMult = Math.max(0, 1.0 - borderFactor * (1.0 - lum / 48));
+                d[idx + 3] = Math.round(d[idx + 3] * alphaMult);
+              }
+            }
+          }
+          offCtx.putImageData(imgData, 0, 0);
+        }
+      } catch (e) {
+        // Fallback to original image if tainted
+      }
+
+      processed = offCanvas;
+      (image as any)[cacheKey] = offCanvas;
+    }
+  }
+
+  // Draw subject cleanly in FRONT
   ctx.save();
-  ctx.drawImage(image, 0, 0, canvasWidth, canvasHeight);
+  ctx.drawImage(processed || image, 0, 0, dw, dh);
   ctx.restore();
 }
 

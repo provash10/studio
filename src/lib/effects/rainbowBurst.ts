@@ -26,10 +26,10 @@ export const rainbowBurstEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Image with 100% crystal-clear clarity from border to border
-    drawSubject(ctx, image, width, height, settings);
+    // 1. Draw Canvas Background (Black)
+    renderBackground(ctx, width, height, settings, image);
 
-    // 2. Draw Rainbow Radial Rays Layer in Screen Mode (Lights up the background naturally)
+    // 2. Draw Style in the BACK (Pisone)
     const count = settings.particleCount;
     const prng = createPRNG(42); // Seeded for deterministic seamless loop
     const maxRadius = Math.max(width, height) * 0.72;
@@ -37,7 +37,6 @@ export const rainbowBurstEffect: EffectModule = {
     const intensity = settings.intensity / 100;
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
 
     for (let i = 0; i < count; i++) {
@@ -98,7 +97,10 @@ export const rainbowBurstEffect: EffectModule = {
     }
     ctx.restore();
 
-    // 3. Optional Top Banner
+    // 3. Draw Image in the FRONT (Samne) - subject is 100% sharp and solid
+    drawSubject(ctx, image, width, height, settings);
+
+    // 4. Optional Top Banner
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }

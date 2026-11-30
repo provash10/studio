@@ -25,16 +25,15 @@ export const sparkleGlitterEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Image with 100% clarity from border to border
-    drawSubject(ctx, image, width, height, settings);
+    // 1. Draw Canvas Background (Black)
+    renderBackground(ctx, width, height, settings, image);
 
-    // 2. Draw Twinkling Star Sparkles in Screen Mode
+    // 2. Draw Twinkling Star Sparkles in the BACK (Pisone)
     const count = settings.particleCount;
     const prng = createPRNG(777);
     const intensity = settings.intensity / 100;
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
 
     for (let i = 0; i < count; i++) {
       const rx = (prng() * 0.85 + 0.075) * width;
@@ -87,7 +86,10 @@ export const sparkleGlitterEffect: EffectModule = {
 
     ctx.restore();
 
-    // 5. Banner
+    // 3. Draw Image in FRONT (Samne)
+    drawSubject(ctx, image, width, height, settings);
+
+    // 4. Banner
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }

@@ -23,15 +23,15 @@ export const floatingHeartsEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Image 100% sharp
-    drawSubject(ctx, image, width, height, settings);
+    // 1. Draw Canvas Background (Black)
+    renderBackground(ctx, width, height, settings, image);
 
+    // 2. Floating Hearts in the BACK (Pisone)
     const count = settings.particleCount;
     const prng = createPRNG(520);
     const intensity = settings.intensity / 100;
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < count; i++) {
       const startX = prng() * width;
       const phase = prng();
@@ -62,6 +62,9 @@ export const floatingHeartsEffect: EffectModule = {
       ctx.restore();
     }
     ctx.restore();
+
+    // 3. Draw Image in FRONT (Samne)
+    drawSubject(ctx, image, width, height, settings);
 
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);

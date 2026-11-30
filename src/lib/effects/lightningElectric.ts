@@ -24,16 +24,15 @@ export const lightningElectricEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Image with 100% clarity from border to border
-    drawSubject(ctx, image, width, height, settings);
+    // 1. Draw Canvas Background (Black)
+    renderBackground(ctx, width, height, settings, image);
 
-    // 2. Draw electric bolts in Screen Mode
+    // 2. Draw electric bolts in the BACK (Pisone)
     const boltCount = 6;
     const prng = createPRNG(Math.floor(t * 12) + 1); // Changes every few frames deterministically
     const color = getPaletteColor(settings.palette, 0.7);
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
     ctx.strokeStyle = color;
     ctx.shadowColor = '#ffffff';
     ctx.shadowBlur = 12;
@@ -62,6 +61,9 @@ export const lightningElectricEffect: EffectModule = {
       ctx.stroke();
     }
     ctx.restore();
+
+    // 3. Draw Image in FRONT (Samne)
+    drawSubject(ctx, image, width, height, settings);
 
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);

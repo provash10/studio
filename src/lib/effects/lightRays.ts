@@ -25,10 +25,10 @@ export const lightRaysEffect: EffectModule = {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    // 1. Draw Image with 100% clarity from border to border
-    drawSubject(ctx, image, width, height, settings);
+    // 1. Draw Canvas Background (Black)
+    renderBackground(ctx, width, height, settings, image);
 
-    // 2. Beams in Screen Mode
+    // 2. Beams in the BACK (Pisone)
     const beamCount = Math.max(12, Math.min(48, Math.floor(settings.particleCount / 2)));
     const maxRadius = Math.max(width, height) * 0.9;
     const rot = t * Math.PI * 2 * settings.speed;
@@ -36,7 +36,6 @@ export const lightRaysEffect: EffectModule = {
     const prng = createPRNG(99);
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
     ctx.translate(cx, cy);
     ctx.rotate(rot);
 
@@ -59,7 +58,10 @@ export const lightRaysEffect: EffectModule = {
     }
     ctx.restore();
 
-    // 3. Banner
+    // 3. Draw Image in FRONT (Samne)
+    drawSubject(ctx, image, width, height, settings);
+
+    // 4. Banner
     if (settings.showBanner) {
       drawBanner(ctx, width, settings.bannerText);
     }
