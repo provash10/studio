@@ -26,8 +26,8 @@ export const rainbowBurstEffect: EffectModule = {
     // 2. Draw Rainbow Radial Rays Layer
     const count = settings.particleCount;
     const prng = createPRNG(42); // Seeded for deterministic seamless loop
-    const maxRadius = Math.max(width, height) * 0.65;
-    const minRadius = Math.min(width, height) * 0.12;
+    const maxRadius = Math.max(width, height) * 0.72;
+    const minRadius = 15; // Radiates from right behind the subject's center/chest
     const intensity = settings.intensity / 100;
 
     ctx.save();

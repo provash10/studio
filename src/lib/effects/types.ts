@@ -18,6 +18,9 @@ export const EffectSettingsSchema = z.object({
   originY: z.number().min(0).max(1).default(0.48),
   subjectScale: z.number().min(0.3).max(1.2).default(0.85),
   featherEdge: z.boolean().default(true),
+  removeDarkBg: z.boolean().default(true),
+  lumaThreshold: z.number().min(0).max(100).default(35),
+  featherRadius: z.number().min(20).max(100).default(80),
   showBanner: z.boolean().default(false),
   bannerText: z.string().default('ONE LIKE ❤️'),
 });

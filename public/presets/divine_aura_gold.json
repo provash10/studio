@@ -22,6 +22,9 @@
     "originY": 0.5,
     "subjectScale": 0.82,
     "featherEdge": true,
+    "removeDarkBg": true,
+    "lumaThreshold": 35,
+    "featherRadius": 80,
     "showBanner": false,
     "bannerText": "ONE LIKE ❤️"
   }

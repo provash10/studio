@@ -90,7 +90,18 @@ export function renderBackground(
   ctx.fillRect(0, 0, width, height);
 }
 
-// Draw subject image with optional soft feathered halo and centering
+// Helper to create offscreen canvas compatible with both Window and Web Worker
+function createOffscreen(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    return new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
+  }
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(w));
+  c.height = Math.max(1, Math.ceil(h));
+  return c;
+}
+
+// Draw subject image with true feathered border cutout & optional dark background removal
 export function drawSubject(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   image: CanvasImageSource,
@@ -99,11 +110,14 @@ export function drawSubject(
   settings: Partial<EffectSettings>
 ) {
   const originX = settings.originX ?? 0.5;
-  const originY = settings.originY ?? 0.5;
+  const originY = settings.originY ?? 0.48;
   const subjectScale = settings.subjectScale ?? 0.85;
   const glowSize = settings.glowSize ?? 50;
   const glowColor = settings.glowColor ?? '#ffffff';
   const featherEdge = settings.featherEdge ?? true;
+  const removeDarkBg = settings.removeDarkBg ?? true;
+  const lumaThreshold = (settings.lumaThreshold ?? 35) * 2.55;
+  const featherRadius = (settings.featherRadius ?? 80) / 100;
 
   const imgW = (image as any).videoWidth || (image as any).naturalWidth || (image as any).width || canvasWidth;
   const imgH = (image as any).videoHeight || (image as any).naturalHeight || (image as any).height || canvasHeight;
@@ -112,22 +126,22 @@ export function drawSubject(
   const maxW = canvasWidth * subjectScale;
   const maxH = canvasHeight * subjectScale;
   const scale = Math.min(maxW / imgW, maxH / imgH);
-  const dw = imgW * scale;
-  const dh = imgH * scale;
+  const dw = Math.max(1, Math.ceil(imgW * scale));
+  const dh = Math.max(1, Math.ceil(imgH * scale));
 
   const cx = canvasWidth * originX;
   const cy = canvasHeight * originY;
-  const dx = cx - dw / 2;
-  const dy = cy - dh / 2;
+  const dx = Math.round(cx - dw / 2);
+  const dy = Math.round(cy - dh / 2);
 
   ctx.save();
 
   // Draw soft luminous halo directly behind subject
   if (glowSize > 0) {
-    const glowRadius = Math.max(dw, dh) * 0.6 * (glowSize / 50);
-    const radGlow = ctx.createRadialGradient(cx, cy, glowRadius * 0.2, cx, cy, glowRadius);
-    radGlow.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-    radGlow.addColorStop(0.3, 'rgba(255, 255, 230, 0.45)');
+    const glowRadius = Math.max(dw, dh) * 0.55 * (glowSize / 50);
+    const radGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, glowRadius);
+    radGlow.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+    radGlow.addColorStop(0.35, 'rgba(255, 255, 230, 0.45)');
     radGlow.addColorStop(0.7, 'rgba(255, 230, 160, 0.15)');
     radGlow.addColorStop(1, 'rgba(255, 200, 100, 0)');
 
@@ -137,15 +151,72 @@ export function drawSubject(
     ctx.fill();
   }
 
-  // Draw feathered subject if requested
+  // Check if we already have a cached processed cutout for this scale/settings
+  const cacheKey = `_cache_${dw}_${dh}_${featherEdge}_${removeDarkBg}_${Math.round(lumaThreshold)}_${Math.round(featherRadius * 100)}`;
+  let subjectCanvas = (image as any)[cacheKey];
+
+  if (!subjectCanvas) {
+    const offCanvas = createOffscreen(dw, dh);
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+
+    if (offCtx) {
+      offCtx.drawImage(image, 0, 0, dw, dh);
+
+      // 1. Remove Dark / Black Image Background so rays shine through the image's background
+      if (removeDarkBg) {
+        try {
+          const imgData = offCtx.getImageData(0, 0, dw, dh);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+            if (lum < lumaThreshold) {
+              const alphaRatio = Math.max(0, (lum - 8) / Math.max(1, lumaThreshold - 8));
+              d[i + 3] = Math.round(d[i + 3] * alphaRatio);
+            }
+          }
+          offCtx.putImageData(imgData, 0, 0);
+        } catch (e) {
+          // Ignore if tainted canvas
+        }
+      }
+
+      // 2. Feather Box Edges completely using soft radial mask to eliminate the rectangular box
+      if (featherEdge) {
+        offCtx.save();
+        offCtx.globalCompositeOperation = 'destination-in';
+        const grad = offCtx.createRadialGradient(
+          dw / 2,
+          dh * 0.48,
+          Math.min(dw, dh) * 0.18,
+          dw / 2,
+          dh * 0.48,
+          Math.min(dw, dh) * 0.52 * featherRadius
+        );
+        grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+        grad.addColorStop(0.7, 'rgba(0, 0, 0, 0.95)');
+        grad.addColorStop(0.92, 'rgba(0, 0, 0, 0.4)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+        offCtx.fillStyle = grad;
+        offCtx.fillRect(0, 0, dw, dh);
+        offCtx.restore();
+      }
+
+      subjectCanvas = offCanvas;
+      (image as any)[cacheKey] = offCanvas;
+    }
+  }
+
+  // Render processed subject
+  const renderTarget = subjectCanvas || image;
   if (featherEdge) {
     ctx.save();
     ctx.shadowColor = glowColor || 'rgba(255, 255, 255, 0.8)';
     ctx.shadowBlur = Math.min(25, glowSize * 0.4);
-    ctx.drawImage(image, dx, dy, dw, dh);
+    ctx.drawImage(renderTarget, dx, dy, dw, dh);
     ctx.restore();
   } else {
-    ctx.drawImage(image, dx, dy, dw, dh);
+    ctx.drawImage(renderTarget, dx, dy, dw, dh);
   }
 
   ctx.restore();
