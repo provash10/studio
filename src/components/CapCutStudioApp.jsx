@@ -153,6 +153,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [isGeneratingScript, setIsGeneratingScript] = useState(false);
 	const [batchQueue, setBatchQueue] = useState([]);
 	const [isBatchProcessing, setIsBatchProcessing] = useState(false);
+	const [createToast, setCreateToast] = useState(null); // { filename, localDocPath, category }
 
 	// Magic Outro & CTA States
 	const [magicOutroEnabled, setMagicOutroEnabled] = useState(category === "magic");
@@ -436,6 +437,13 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 
 		setIsBatchProcessing(false);
+		setCreateToast({
+			filename: `Batch finished (${batchQueue.length} videos)`,
+			category,
+		});
+		setTimeout(() => {
+			setCreateToast(null);
+		}, 6000);
 	};
 
 	// Upload Video Handler
@@ -857,8 +865,16 @@ export default function CapCutStudioApp({ category = "main" }) {
 				setProcessedVideoUrl(data.url);
 				setProcessedFilename(data.filename);
 				setPreviewMode("copyright_free");
-				setExportResult(data);
+				setExportResult(null);
 				setCreatingStatus("✓ Complete / Done");
+				setCreateToast({
+					filename: data.filename,
+					localDocPath: data.localDocPath,
+					category,
+				});
+				setTimeout(() => {
+					setCreateToast((prev) => (prev?.filename === data.filename ? null : prev));
+				}, 6000);
 				return data;
 			} else {
 				console.log("video creation returned an error");
@@ -1232,6 +1248,70 @@ export default function CapCutStudioApp({ category = "main" }) {
 								Download Video
 							</a>
 						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Video Creation Completed Toast Notification */}
+			{createToast && (
+				<div className="fixed bottom-6 right-6 z-50 max-w-sm w-full bg-[#13151b]/95 border border-emerald-500/70 rounded-xl p-3.5 shadow-2xl backdrop-blur-md flex flex-col gap-2.5 animate-in slide-in-from-bottom-5 fade-in duration-300">
+					<div className="flex items-start justify-between gap-2">
+						<div className="flex items-center gap-2.5 min-w-0">
+							<div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center shrink-0">
+								<CheckCircle2 className="w-4 h-4 text-emerald-400" />
+							</div>
+							<div className="flex flex-col min-w-0">
+								<span className="text-xs font-extrabold text-white truncate">
+									{createToast.category === "magic" ? "Magic Video Created! 🪄" : "Video Created Successfully! ⚡"}
+								</span>
+								<span className="text-[10px] text-emerald-400 font-semibold">
+									ভিডিও তৈরি সম্পন্ন হয়েছে
+								</span>
+							</div>
+						</div>
+						<button
+							type="button"
+							onClick={() => setCreateToast(null)}
+							className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+							title="Close"
+						>
+							<X className="w-3.5 h-3.5" />
+						</button>
+					</div>
+
+					<div className="bg-[#0b0c10] border border-[#21242e] rounded-lg p-2 flex flex-col gap-0.5 text-[10.5px]">
+						<div className="flex items-center justify-between text-slate-300 gap-2">
+							<span className="truncate font-mono font-medium text-slate-200">
+								{createToast.filename || "Studio_Video.mp4"}
+							</span>
+							<span className="text-[9px] text-emerald-400 font-mono font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30 shrink-0">
+								✓ Ready
+							</span>
+						</div>
+						<span className="text-[9.5px] text-slate-400 font-mono truncate">
+							📂 Documents/Studio
+						</span>
+					</div>
+
+					<div className="flex items-center justify-end gap-2 pt-1 border-t border-[#1e222d]">
+						<button
+							type="button"
+							onClick={() => setCreateToast(null)}
+							className="px-2.5 py-1 text-[10.5px] text-slate-400 hover:text-slate-200 font-semibold cursor-pointer"
+						>
+							Dismiss
+						</button>
+						<button
+							type="button"
+							onClick={() => {
+								handleOpenFolder();
+								setCreateToast(null);
+							}}
+							className="px-3 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/60 rounded-md text-[10.5px] font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+						>
+							<FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
+							<span>Open Folder</span>
+						</button>
 					</div>
 				</div>
 			)}
