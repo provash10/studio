@@ -945,7 +945,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						: category === "magic"
 							? "Magic (1)"
 							: category === "long"
-								? "Long Video (1)"
+								? "Auto Clipper (1)"
 								: "1124 (2)"
 				}
 				onExport={handleExport}
