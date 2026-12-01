@@ -7,6 +7,7 @@ import { runFFmpeg, probeVideo } from "@/lib/ffmpeg";
 import { convertSegmentsToSRT, convertSegmentsToTypewriterSRT, getASSForceStyle } from "@/services/ai/captionService";
 
 export async function POST(request) {
+	const tempFilesToClean = [];
 	try {
 		const data = await request.json();
 		const {
@@ -15,6 +16,7 @@ export async function POST(request) {
 			resolution = "1080p", // '1080p' or '4K' or '720p'
 			trim = { enabled: false, start: 0, end: 0 },
 			cliffhangerHook = { enabled: false, start: 40.5, end: 43.0, text: "WAIT FOR IT... 🔥" },
+			highlightClips = [],
 			// Anti-copyright visual techniques
 			mirror = true,
 			blackBgLayer = true, // The Arman Raj red-mark technique: solid black layer underneath + 94% centered overlay
@@ -55,8 +57,6 @@ export async function POST(request) {
 			magicOutro = { enabled: false, clipFilename: "default_magic_outro.mp4" },
 			ctaOverlays = { enabled: false, showSubscribe: true, showLike: true, showShare: true, startBeforeEnd: 7 },
 		} = data;
-
-		const tempFilesToClean = [];
 
 		if (!filename) {
 			return NextResponse.json(
@@ -133,10 +133,19 @@ export async function POST(request) {
 		} else if (aspectRatio === "21:9") {
 			tW = 2560;
 			tH = 1080;
-		} else {
-			tW = 1920;
-			tH = 1080;
 		}
+		// For 16:9 (Long Video), keep tW/tH from resolution (default 1920x1080, or 1280x720 / 3840x2160)
+
+		const validHighlights = Array.isArray(highlightClips)
+			? highlightClips
+					.map((c) => {
+						const s = Math.max(0, Number(c.start) || 0);
+						const maxDur = metadata.duration > 0 ? metadata.duration : 99999;
+						const e = Math.min(maxDur, Number(c.end) || 0);
+						return { start: s, end: e };
+					})
+					.filter((c) => c.end > c.start + 0.5)
+			: [];
 
 		const ffmpegArgs = [];
 		let currentInputIndex = 0;
@@ -144,9 +153,22 @@ export async function POST(request) {
 		let hookInputIdx = -1;
 		let mainInputIdx = -1;
 		let videoInputIdx = 0;
+		const highlightInputIndices = [];
 
-		// Input Handling: Dual-Input Instant Seeking for Option 3 Cliffhanger Hook
-		if (isHookActive) {
+		// Input Handling: Multi-Clip Highlight Stitching OR Hook + Main OR Single Trim
+		if (validHighlights.length > 0) {
+			if (isHookActive) {
+				const hookStart = Math.max(0, Number(cliffhangerHook.start) || 40.5);
+				const hookEnd = Math.max(hookStart + 0.5, Number(cliffhangerHook.end) || 43.0);
+				ffmpegArgs.push("-ss", hookStart.toFixed(2), "-to", hookEnd.toFixed(2), "-i", inputVideoPath);
+				hookInputIdx = currentInputIndex++;
+			}
+			for (const clip of validHighlights) {
+				ffmpegArgs.push("-ss", clip.start.toFixed(2), "-to", clip.end.toFixed(2), "-i", inputVideoPath);
+				highlightInputIndices.push(currentInputIndex++);
+			}
+			videoInputIdx = highlightInputIndices[0];
+		} else if (isHookActive) {
 			const hookStart = Math.max(0, Number(cliffhangerHook.start) || 40.5);
 			const hookEnd = Math.max(hookStart + 0.5, Number(cliffhangerHook.end) || 43.0);
 			const mainStart = trim.enabled ? Math.max(0, Number(trim.start) || 0) : 0;
@@ -272,8 +294,52 @@ export async function POST(request) {
 		let baseV = `[${videoInputIdx}:v]`;
 		let baseA = `[${videoInputIdx}:a]`;
 
-		// 0. Action Cliffhanger Hook (Option 3: Stitches thrilling peak stunt to front with WAIT FOR IT... banner)
-		if (isHookActive) {
+		// 0. Multi-Clip Highlight Stitching & Optional Cliffhanger Hook
+		if (highlightInputIndices.length > 0) {
+			const vLabels = [];
+			const aLabels = [];
+
+			if (isHookActive) {
+				const hookText = cliffhangerHook.text || "WAIT FOR IT... 🔥";
+				const safeHookText = String(hookText)
+					.replace(/\\/g, "\\\\")
+					.replace(/'/g, "'\\''")
+					.replace(/:/g, "\\:")
+					.replace(/%/g, "\\%");
+				const hookFontSize = Math.max(24, Math.round(tH * 0.048));
+				filters.push(`[${hookInputIdx}:v]setpts=PTS-STARTPTS,drawtext=text='${safeHookText}':fontcolor=yellow:fontsize=${hookFontSize}:box=1:boxcolor=black@0.85:boxborderw=12:x='(w-text_w)/2':y='(h-text_h)*0.15'[vhook]`);
+				vLabels.push("[vhook]");
+				if (metadata.hasAudio && !muteOriginalAudio) {
+					filters.push(`[${hookInputIdx}:a]asetpts=PTS-STARTPTS[ahook]`);
+					aLabels.push("[ahook]");
+				}
+			}
+
+			highlightInputIndices.forEach((inIdx, k) => {
+				filters.push(`[${inIdx}:v]setpts=PTS-STARTPTS[hv${k}]`);
+				vLabels.push(`[hv${k}]`);
+				if (metadata.hasAudio && !muteOriginalAudio) {
+					filters.push(`[${inIdx}:a]asetpts=PTS-STARTPTS[ha${k}]`);
+					aLabels.push(`[ha${k}]`);
+				}
+			});
+
+			if (vLabels.length > 1) {
+				filters.push(`${vLabels.join("")}concat=n=${vLabels.length}:v=1:a=0[vhconcat]`);
+				baseV = "[vhconcat]";
+			} else {
+				baseV = vLabels[0];
+			}
+
+			if (metadata.hasAudio && !muteOriginalAudio) {
+				if (aLabels.length > 1) {
+					filters.push(`${aLabels.join("")}concat=n=${aLabels.length}:v=0:a=1[ahconcat]`);
+					baseA = "[ahconcat]";
+				} else {
+					baseA = aLabels[0];
+				}
+			}
+		} else if (isHookActive) {
 			const hookText = cliffhangerHook.text || "WAIT FOR IT... 🔥";
 			const safeHookText = String(hookText)
 				.replace(/\\/g, "\\\\")
@@ -428,12 +494,14 @@ export async function POST(request) {
 		}
 
 		// Calculate target duration adjusted for video speed so FFmpeg never loops indefinitely
-		let rawDuration = (trim.enabled && trim.end > trim.start)
-			? (trim.end - trim.start)
-			: (metadata.duration || 36.2);
+		let rawDuration = validHighlights.length > 0
+			? validHighlights.reduce((sum, c) => sum + (c.end - c.start), 0)
+			: (trim.enabled && trim.end > trim.start)
+				? (trim.end - trim.start)
+				: (metadata.duration || 36.2);
 		if (isHookActive) {
 			const hookDur = Math.max(0.5, (Number(cliffhangerHook.end) || 43.0) - (Number(cliffhangerHook.start) || 40.5));
-			rawDuration = hookDur + ((trim.enabled && trim.end > trim.start) ? (trim.end - trim.start) : (metadata.duration || 36.2));
+			rawDuration = hookDur + rawDuration;
 		}
 		const targetDuration = rawDuration / effectiveSpeed;
 
@@ -541,7 +609,7 @@ export async function POST(request) {
 		// Assemble FFmpeg execution args
 		ffmpegArgs.push("-filter_complex", filters.join(";"));
 		ffmpegArgs.push("-map", baseV);
-		if (audioMixLabels.length > 0) {
+		if (finalAudioLabel) {
 			ffmpegArgs.push("-map", finalAudioLabel);
 			ffmpegArgs.push("-c:a", "aac", "-b:a", "192k");
 		}

@@ -4,8 +4,14 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import os from "node:os";
+import { probeVideo } from "@/lib/ffmpeg";
 
 const execFileAsync = promisify(execFile);
+const BUNDLED_FFMPEG = path.join(process.cwd(), "Docs", "Software", "ffmpeg.exe");
+
+function getFfmpegBin() {
+	return fsSync.existsSync(BUNDLED_FFMPEG) ? BUNDLED_FFMPEG : "ffmpeg";
+}
 
 /**
  * Dynamically retrieves Gemini API key from environment or m turbo config
@@ -30,42 +36,33 @@ export function getGeminiApiKey() {
  * Uses FFmpeg to extract low-res lightweight JPEG frames for AI Vision analysis.
  * Returns both the extracted frames and the exact probed video duration.
  */
-export async function extractKeyFrames(videoPath, customFrameCount = null, trimStart = 0, trimEnd = null, cliffhangerHook = null) {
+export async function extractKeyFrames(
+	videoPath,
+	customFrameCount = null,
+	trimStart = 0,
+	trimEnd = null,
+	cliffhangerHook = null,
+	highlightClips = null
+) {
 	const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-frames-"));
 	const frames = [];
 	let duration = 36.0; // default fallback
 
 	try {
-		// 1. Get video duration using ffprobe
+		// 1. Get video duration reliably using bundled ffmpeg probeVideo
 		try {
-			const { stdout } = await execFileAsync("ffprobe", [
-				"-v", "error",
-				"-show_entries", "format=duration",
-				"-of", "default=noprint_wrappers=1:nokey=1",
-				videoPath,
-			]);
-			const parsed = parseFloat(stdout.trim());
-			if (!isNaN(parsed) && parsed > 0) {
-				duration = parsed;
+			const meta = await probeVideo(videoPath);
+			if (meta?.duration > 0) {
+				duration = meta.duration;
 			}
 		} catch (probeErr) {
-			console.warn("ffprobe duration check failed, using fallback duration:", probeErr.message);
+			console.warn("probeVideo duration check failed, using fallback duration:", probeErr.message);
 		}
 
-		const startTime = Math.max(0, Number(trimStart) || 0);
-		const endTime = (trimEnd && Number(trimEnd) > startTime) ? Math.min(duration, Number(trimEnd)) : duration;
-		const effectiveWindow = Math.max(2, endTime - startTime);
+		const validHighlights = Array.isArray(highlightClips)
+			? highlightClips.filter((c) => Number(c.end) > Number(c.start) + 0.4)
+			: [];
 
-		// 2. Pick frame count dynamically based on effective window
-		let frameCount = customFrameCount;
-		if (!frameCount) {
-			if (effectiveWindow < 25) frameCount = 5;
-			else if (effectiveWindow < 60) frameCount = 7;
-			else if (effectiveWindow < 120) frameCount = 9;
-			else frameCount = 12;
-		}
-
-		// 3. Pick timestamps evenly across the active video window
 		const timestamps = [];
 		// If Action Cliffhanger Hook is enabled, prepend the peak teaser stunt frame as Frame 0
 		if (cliffhangerHook && cliffhangerHook.enabled) {
@@ -73,18 +70,43 @@ export async function extractKeyFrames(videoPath, customFrameCount = null, trimS
 			timestamps.push(Math.min(duration - 0.5, Math.max(0.5, hookMid)));
 		}
 
-		for (let i = 1; i <= frameCount; i++) {
-			const ratio = i / (frameCount + 1);
-			timestamps.push(startTime + effectiveWindow * ratio);
+		if (validHighlights.length > 0) {
+			// Sample frames directly inside the selected highlight segments
+			const perClip = validHighlights.length <= 3 ? 2 : 1;
+			for (const clip of validHighlights) {
+				const s = Math.max(0, Number(clip.start) || 0);
+				const e = Math.min(duration, Number(clip.end) || duration);
+				for (let k = 1; k <= perClip; k++) {
+					timestamps.push(s + ((e - s) * k) / (perClip + 1));
+				}
+			}
+		} else {
+			const startTime = Math.max(0, Number(trimStart) || 0);
+			const endTime = trimEnd && Number(trimEnd) > startTime ? Math.min(duration, Number(trimEnd)) : duration;
+			const effectiveWindow = Math.max(2, endTime - startTime);
+
+			let frameCount = customFrameCount;
+			if (!frameCount) {
+				if (effectiveWindow < 25) frameCount = 5;
+				else if (effectiveWindow < 60) frameCount = 7;
+				else if (effectiveWindow < 120) frameCount = 9;
+				else frameCount = 12;
+			}
+
+			for (let i = 1; i <= frameCount; i++) {
+				const ratio = i / (frameCount + 1);
+				timestamps.push(startTime + effectiveWindow * ratio);
+			}
 		}
 
 		// 4. Extract frames using FFmpeg
+		const ffmpegBin = getFfmpegBin();
 		for (let idx = 0; idx < timestamps.length; idx++) {
 			const ts = timestamps[idx];
 			const framePath = path.join(tempDir, `frame_${idx}.jpg`);
 
 			try {
-				await execFileAsync("ffmpeg", [
+				await execFileAsync(ffmpegBin, [
 					"-ss", ts.toFixed(2),
 					"-i", videoPath,
 					"-vframes", "1",
@@ -163,6 +185,7 @@ export async function generateScriptWithVideoVision({
 	trimStart = 0,
 	trimEnd = null,
 	cliffhangerHook = null,
+	highlightClips = null,
 	language = "en",
 	apiKey,
 	provider = "gemini",
@@ -171,10 +194,17 @@ export async function generateScriptWithVideoVision({
 	videoType = "shorts",
 }) {
 	// 1. Extract chronological visual frames across the video and probe exact duration
-	let probedDuration = 36.0;
+	let probedDuration = Number(clientDuration) || 36.0;
 	let frames = [];
 	try {
-		const extraction = await extractKeyFrames(videoPath, null, trimStart, trimEnd, cliffhangerHook);
+		const extraction = await extractKeyFrames(
+			videoPath,
+			null,
+			trimStart,
+			trimEnd,
+			cliffhangerHook,
+			highlightClips
+		);
 		probedDuration = extraction.duration;
 		frames = extraction.frames;
 	} catch (err) {
@@ -184,9 +214,21 @@ export async function generateScriptWithVideoVision({
 	const isHookActive = Boolean(cliffhangerHook && cliffhangerHook.enabled);
 	const hookDuration = isHookActive ? Math.max(0.5, (Number(cliffhangerHook.end) || 3.0) - (Number(cliffhangerHook.start) || 0)) : 0;
 
-	const startTime = Math.max(0, Number(trimStart) || 0);
-	const endTime = (trimEnd && Number(trimEnd) > startTime) ? Math.min(probedDuration, Number(trimEnd)) : probedDuration;
-	const activeWindow = Math.max(2, endTime - startTime);
+	const validHighlights = Array.isArray(highlightClips)
+		? highlightClips.filter((c) => Number(c.end) > Number(c.start) + 0.4)
+		: [];
+
+	let activeWindow = 0;
+	if (validHighlights.length > 0) {
+		activeWindow = validHighlights.reduce(
+			(sum, c) => sum + Math.max(0.5, Math.min(probedDuration, Number(c.end)) - Math.max(0, Number(c.start))),
+			0
+		);
+	} else {
+		const startTime = Math.max(0, Number(trimStart) || 0);
+		const endTime = (trimEnd && Number(trimEnd) > startTime) ? Math.min(probedDuration, Number(trimEnd)) : probedDuration;
+		activeWindow = Math.max(2, endTime - startTime);
+	}
 	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
 	const effectiveDuration = Math.round((hookDuration + activeWindow) / speedFactor);
 
@@ -358,5 +400,205 @@ STRICT FORMAT RULES:
 		framesAnalyzed: frames.length,
 		duration: effectiveDuration,
 		wordCount: fallbackScript.split(/\s+/).filter(Boolean).length,
+	};
+}
+
+/**
+ * Normalizes, sorts, clamps, and merges overlapping highlight segments.
+ */
+function normalizeHighlightClips(rawClips, duration) {
+	if (!Array.isArray(rawClips) || duration <= 0) return [];
+
+	const cleaned = rawClips
+		.map((c, idx) => {
+			const s = Math.max(0, Math.min(duration - 1, Number(c.start) || 0));
+			const rawE = Number(c.end) || s + 6;
+			const e = Math.min(duration, Math.max(s + 2, rawE));
+			return {
+				id: `clip_${idx}_${Math.round(s * 10)}`,
+				start: Number(s.toFixed(1)),
+				end: Number(e.toFixed(1)),
+				label: String(c.label || `Highlight ${idx + 1}`).slice(0, 60),
+				reason: String(c.reason || "Key visual moment").slice(0, 120),
+				enabled: true,
+			};
+		})
+		.filter((c) => c.end - c.start >= 1.5)
+		.sort((a, b) => a.start - b.start);
+
+	const merged = [];
+	for (const clip of cleaned) {
+		const prev = merged[merged.length - 1];
+		if (prev && clip.start <= prev.end + 0.5) {
+			prev.end = Number(Math.max(prev.end, clip.end).toFixed(1));
+			if (clip.label && !prev.label.includes(clip.label)) {
+				prev.label = `${prev.label} + ${clip.label}`.slice(0, 60);
+			}
+		} else {
+			merged.push(clip);
+		}
+	}
+	return merged;
+}
+
+/**
+ * Deterministic smart fallback segments when AI Vision is unavailable or offline.
+ */
+function buildFallbackHighlights(duration, targetMode = "long") {
+	if (duration <= 12) {
+		return [
+			{
+				id: "clip_0",
+				start: 0,
+				end: Number(duration.toFixed(1)),
+				label: "Full Key Scene",
+				reason: "Short clip preserved in full",
+				enabled: true,
+			},
+		];
+	}
+
+	if (targetMode === "short") {
+		// Pick 2-3 punchy high-interest windows totaling ~24-45s
+		const clipLen = Math.min(14, Math.max(6, duration * 0.18));
+		const points = [
+			{ ratio: 0.04, label: "Opening Hook" },
+			{ ratio: 0.45, label: "Main Action Peak" },
+			{ ratio: 0.78, label: "Climax & Ending" },
+		];
+		const clips = points.map((p, i) => {
+			const s = Math.max(0, Math.min(duration - clipLen, duration * p.ratio));
+			return {
+				id: `clip_${i}`,
+				start: Number(s.toFixed(1)),
+				end: Number(Math.min(duration, s + clipLen).toFixed(1)),
+				label: p.label,
+				reason: "Key pacing highlight",
+				enabled: true,
+			};
+		});
+		return normalizeHighlightClips(clips, duration);
+	}
+
+	// Long highlight mode: pick 4 evenly spaced key chapters (~45-55% of full video)
+	const segmentLen = Math.min(45, Math.max(8, duration * 0.13));
+	const anchors = [
+		{ ratio: 0.02, label: "Intro Hook" },
+		{ ratio: 0.28, label: "Key Development" },
+		{ ratio: 0.56, label: "Climax Scene" },
+		{ ratio: 0.82, label: "Final Resolution" },
+	];
+	const clips = anchors.map((a, i) => {
+		const s = Math.max(0, Math.min(duration - segmentLen, duration * a.ratio));
+		return {
+			id: `clip_${i}`,
+			start: Number(s.toFixed(1)),
+			end: Number(Math.min(duration, s + segmentLen).toFixed(1)),
+			label: a.label,
+			reason: "Key story chapter",
+			enabled: true,
+		};
+	});
+	return normalizeHighlightClips(clips, duration);
+}
+
+/**
+ * Uses Gemini Vision on evenly sampled timestamped frames to automatically identify
+ * the most important parts (highlights) of a video for either 16:9 Long or 9:16 Short compilation.
+ */
+export async function detectVideoHighlights({
+	videoPath,
+	targetMode = "long",
+	apiKey = "",
+	videoTitle = "",
+}) {
+	const frameCount = targetMode === "short" ? 12 : 16;
+	const { duration, frames } = await extractKeyFrames(videoPath, frameCount, 0, null, null, null);
+	const effectiveKey = apiKey || getGeminiApiKey();
+
+	if (effectiveKey && frames.length > 0) {
+		const targetSummary =
+			targetMode === "short"
+				? `Select 2 to 3 most exciting/important segments whose combined duration is between 20 and 50 seconds (for a viral 9:16 Short/Reel).`
+				: `Select 3 to 6 most important story/action segments whose combined duration is around 35% to 65% of the ${duration.toFixed(1)}s video (skipping boring/slow filler, for a 16:9 Long highlight video).`;
+
+		const frameIndexDesc = frames
+			.map((f, idx) => `Image ${idx + 1} = ${f.timestamp.toFixed(1)}s`)
+			.join(", ");
+
+		const prompt = `You are a master video editor analyzing chronological frames from a ${duration.toFixed(1)}-second video (${videoTitle || "Uploaded Video"}).
+Frame timestamps: ${frameIndexDesc}.
+
+TASK:
+${targetSummary}
+
+RULES:
+- Every clip must have 0 <= start < end <= ${duration.toFixed(1)} and duration >= 3 seconds.
+- Segments must be in chronological order and MUST NOT overlap.
+- Use real observed visual moments (action, turning points, emotional expressions, reveals) from the frames.
+- Return ONLY a valid JSON array with no markdown or extra prose, formatted like:
+[{"start": 2.0, "end": 14.5, "label": "Dramatic Intro", "reason": "Strong visual hook"}]`;
+
+		const modelCandidates = [
+			"gemini-3.5-flash-lite",
+			"gemini-3-flash-preview",
+			"gemini-flash-lite-latest",
+			"gemini-flash-latest",
+		];
+
+		const parts = frames.map((f) => ({
+			inline_data: {
+				mime_type: "image/jpeg",
+				data: f.base64,
+			},
+		}));
+		parts.push({ text: prompt });
+
+		for (const model of modelCandidates) {
+			try {
+				const res = await fetch(
+					`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${effectiveKey}`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							contents: [{ parts }],
+							generationConfig: {
+								temperature: 0.3,
+								maxOutputTokens: 2048,
+							},
+						}),
+					}
+				);
+
+				if (res.ok) {
+					const data = await res.json();
+					const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+					const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+					if (jsonMatch) {
+						const parsed = JSON.parse(jsonMatch[0]);
+						const normalized = normalizeHighlightClips(parsed, duration);
+						if (normalized.length > 0) {
+							return {
+								success: true,
+								duration,
+								clips: normalized,
+								source: `Google Gemini Vision (${model}, ${frames.length} frames analyzed)`,
+							};
+						}
+					}
+				}
+			} catch (err) {
+				console.warn(`Highlight detection note (${model}):`, err.message);
+			}
+		}
+	}
+
+	// Fallback if Gemini key missing or unreachable
+	return {
+		success: true,
+		duration,
+		clips: buildFallbackHighlights(duration, targetMode),
+		source: `Studio Smart Pacing Analyzer (${frames.length} frames sampled)`,
 	};
 }

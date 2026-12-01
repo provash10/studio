@@ -19,6 +19,7 @@ export async function POST(request) {
 			trimStart = 0,
 			trimEnd = 0,
 			cliffhangerHook = null,
+			highlightClips = null,
 		} = await request.json();
 
 		// Auto-detect Gemini API Key if none was passed
@@ -35,6 +36,7 @@ export async function POST(request) {
 					trimStart: Number(trimStart) || 0,
 					trimEnd: Number(trimEnd) || 0,
 					cliffhangerHook,
+					highlightClips,
 					language,
 					apiKey: effectiveApiKey,
 					provider: provider === "auto" ? "gemini" : provider,

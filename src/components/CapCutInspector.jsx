@@ -27,6 +27,13 @@ import {
 	Film,
 	Check,
 	Heart,
+	Scissors,
+	Play,
+	Plus,
+	Trash2,
+	Monitor,
+	Smartphone,
+	Loader2,
 } from "lucide-react";
 import CapCutCompositionTracks from "./CapCutCompositionTracks";
 
@@ -104,6 +111,15 @@ export default function CapCutInspector({
 	setCtaOverlaysEnabled,
 	magicClipFilename = "default_magic_outro.mp4",
 	setMagicClipFilename,
+	aspectRatio = "9:16",
+	setAspectRatio,
+	currentTime = 0,
+	onSeek,
+	highlightClips = [],
+	setHighlightClips,
+	isDetectingHighlights = false,
+	highlightDetectSource = "",
+	onDetectHighlights,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -292,6 +308,241 @@ export default function CapCutInspector({
 			{/* Content Area */}
 			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
 				<div className="flex flex-col gap-3">
+					{/* ✂️ Auto Clipper Important Parts Card (Visible ONLY in Auto Clipper 'long' Category) */}
+					{category === "long" && (
+						<div className="bg-[#121822] border border-[#00e5ff]/50 rounded-xl p-3 flex flex-col gap-2.5 shadow-xl">
+							<div className="flex items-center justify-between pb-2 border-b border-[#223042]">
+								<div className="flex items-center gap-1.5 text-xs font-bold text-white">
+									<Scissors className="w-4 h-4 text-[#00e5ff]" />
+									<span>Auto Clipper (গুরুত্বপূর্ণ অংশ)</span>
+								</div>
+								<span className="text-[9px] text-[#00e5ff] font-mono bg-[#00e5ff]/15 px-2 py-0.5 rounded-full border border-[#00e5ff]/40 font-bold">
+									{aspectRatio === "9:16" ? "9:16 Short" : "16:9 Long"}
+								</span>
+							</div>
+
+							{/* Long (16:9) & Short (9:16) Mode Switcher */}
+							<div className="grid grid-cols-2 gap-1.5 bg-[#0c1017] p-1 rounded-lg border border-[#1f2b3a]">
+								<button
+									type="button"
+									onClick={() => {
+										if (setAspectRatio) setAspectRatio("16:9");
+										if (setVideoType) setVideoType("long");
+									}}
+									className={`py-1.5 px-2 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+										aspectRatio !== "9:16"
+											? "bg-[#00e5ff] text-black shadow"
+											: "text-slate-300 hover:text-white hover:bg-[#161e2b]"
+									}`}
+								>
+									<Monitor className="w-3.5 h-3.5" />
+									<span>Long (16:9)</span>
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										if (setAspectRatio) setAspectRatio("9:16");
+										if (setVideoType) setVideoType("shorts");
+									}}
+									className={`py-1.5 px-2 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+										aspectRatio === "9:16"
+											? "bg-[#00e5ff] text-black shadow"
+											: "text-slate-300 hover:text-white hover:bg-[#161e2b]"
+									}`}
+								>
+									<Smartphone className="w-3.5 h-3.5" />
+									<span>Short (9:16)</span>
+								</button>
+							</div>
+
+							{/* AI Scan Action */}
+							<button
+								type="button"
+								disabled={!videoFilename || isDetectingHighlights}
+								onClick={() =>
+									onDetectHighlights &&
+									onDetectHighlights(videoFilename, aspectRatio === "9:16" ? "short" : "long")
+								}
+								className="w-full py-2 px-3 bg-gradient-to-r from-[#00e5ff] to-[#38bdf8] hover:brightness-110 text-black font-extrabold text-[11px] rounded-lg flex items-center justify-center gap-1.5 shadow transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+							>
+								{isDetectingHighlights ? (
+									<>
+										<Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+										<span>গুরুত্বপূর্ণ অংশ খোঁজা হচ্ছে...</span>
+									</>
+								) : (
+									<>
+										<Sparkles className="w-3.5 h-3.5 fill-black" />
+										<span>
+											{highlightClips.length > 0
+												? "AI দিয়ে আবার গুরুত্বপূর্ণ অংশ খুঁজুন"
+												: "AI দিয়ে গুরুত্বপূর্ণ অংশ খুঁজুন"}
+										</span>
+									</>
+								)}
+							</button>
+
+							{/* Clips Summary & List */}
+							{videoFilename ? (
+								<>
+									<div className="flex items-center justify-between text-[10px] bg-[#0d121a] px-2.5 py-1.5 rounded border border-[#1e2938]">
+										<span className="text-slate-300 font-semibold">
+											নির্বাচিত অংশ: {highlightClips.filter((c) => c.enabled).length} টি
+										</span>
+										<span className="text-[#00e5ff] font-mono font-bold">
+											মোট:{" "}
+											{highlightClips
+												.filter((c) => c.enabled)
+												.reduce((s, c) => s + Math.max(0, Number(c.end) - Number(c.start)), 0)
+												.toFixed(1)}
+											s / {(Number(duration) || 0).toFixed(1)}s
+										</span>
+									</div>
+
+									{highlightDetectSource && (
+										<div className="text-[9px] text-emerald-400/90 font-mono truncate px-0.5">
+											✓ {highlightDetectSource}
+										</div>
+									)}
+
+									<div className="max-h-56 overflow-y-auto flex flex-col gap-1.5 pr-0.5">
+										{highlightClips.length === 0 ? (
+											<div className="text-[10.5px] text-slate-400 bg-[#0d121a] p-2.5 rounded-lg border border-dashed border-[#243245] text-center">
+												{isDetectingHighlights
+													? "ভিডিওর ফ্রেম বিশ্লেষণ করা হচ্ছে..."
+													: "উপরের বাটনে ক্লিক করে গুরুত্বপূর্ণ অংশ বের করুন অথবা নিচ থেকে নিজে যোগ করুন।"}
+											</div>
+										) : (
+											highlightClips.map((clip, idx) => (
+												<div
+													key={clip.id || idx}
+													className={`p-2 rounded-lg border text-[10px] flex flex-col gap-1.5 transition-all ${
+														clip.enabled
+															? "bg-[#151e2b] border-[#00e5ff]/40"
+															: "bg-[#10141c] border-[#1f2633] opacity-60"
+													}`}
+												>
+													<div className="flex items-center justify-between gap-1.5">
+														<label className="flex items-center gap-1.5 min-w-0 cursor-pointer">
+															<input
+																type="checkbox"
+																checked={Boolean(clip.enabled)}
+																onChange={(e) => {
+																	if (!setHighlightClips) return;
+																	setHighlightClips((prev) =>
+																		prev.map((c, i) =>
+																			i === idx ? { ...c, enabled: e.target.checked } : c
+																		)
+																	);
+																}}
+																className="w-3.5 h-3.5 accent-[#00e5ff] cursor-pointer shrink-0"
+															/>
+															<span className="font-bold text-slate-100 truncate">
+																#{idx + 1} {clip.label || "Highlight"}
+															</span>
+														</label>
+
+														<div className="flex items-center gap-1 shrink-0">
+															<button
+																type="button"
+																onClick={() => onSeek && onSeek(Number(clip.start) || 0)}
+																title="প্লেয়ারে এই অংশ থেকে দেখুন"
+																className="p-1 rounded bg-[#0e2630] hover:bg-[#00e5ff] text-[#00e5ff] hover:text-black transition-colors cursor-pointer"
+															>
+																<Play className="w-2.5 h-2.5 fill-current" />
+															</button>
+															<button
+																type="button"
+																onClick={() => {
+																	if (!setHighlightClips) return;
+																	setHighlightClips((prev) => prev.filter((_, i) => i !== idx));
+																}}
+																title="মুছে ফেলুন"
+																className="p-1 rounded bg-[#2a1519] hover:bg-red-600 text-red-400 hover:text-white transition-colors cursor-pointer"
+															>
+																<Trash2 className="w-2.5 h-2.5" />
+															</button>
+														</div>
+													</div>
+
+													<div className="grid grid-cols-2 gap-1.5 items-center">
+														<div className="flex items-center gap-1 bg-[#0b1017] px-1.5 py-0.5 rounded border border-[#222c3c]">
+															<span className="text-[9px] text-slate-400">Start(s):</span>
+															<input
+																type="number"
+																step="0.5"
+																min="0"
+																max={Math.max(0, (Number(clip.end) || 1) - 0.5)}
+																value={clip.start}
+																onChange={(e) => {
+																	const val = Math.max(0, Number.parseFloat(e.target.value) || 0);
+																	setHighlightClips &&
+																		setHighlightClips((prev) =>
+																			prev.map((c, i) => (i === idx ? { ...c, start: val } : c))
+																		);
+																}}
+																className="w-full bg-transparent text-[#00e5ff] font-mono text-[10px] focus:outline-none text-right"
+															/>
+														</div>
+														<div className="flex items-center gap-1 bg-[#0b1017] px-1.5 py-0.5 rounded border border-[#222c3c]">
+															<span className="text-[9px] text-slate-400">End(s):</span>
+															<input
+																type="number"
+																step="0.5"
+																min={(Number(clip.start) || 0) + 0.5}
+																max={duration || 9999}
+																value={clip.end}
+																onChange={(e) => {
+																	const maxD = Number(duration) || 9999;
+																	const val = Math.min(maxD, Math.max((Number(clip.start) || 0) + 0.5, Number.parseFloat(e.target.value) || 0));
+																	setHighlightClips &&
+																		setHighlightClips((prev) =>
+																			prev.map((c, i) => (i === idx ? { ...c, end: val } : c))
+																		);
+																}}
+																className="w-full bg-transparent text-[#00e5ff] font-mono text-[10px] focus:outline-none text-right"
+															/>
+														</div>
+													</div>
+												</div>
+											))
+										)}
+									</div>
+
+									{/* Manual Add Clip Button */}
+									<button
+										type="button"
+										onClick={() => {
+											if (!setHighlightClips) return;
+											const maxD = Number(duration) || 30;
+											const s = Math.max(0, Math.min(maxD - 2, Number((currentTime || 0).toFixed(1))));
+											const e = Math.min(maxD, Number((s + 8).toFixed(1)));
+											setHighlightClips((prev) => [
+												...prev,
+												{
+													id: `manual_${Date.now()}`,
+													start: s,
+													end: e,
+													label: "Manual Highlight",
+													reason: "Added manually",
+													enabled: true,
+												},
+											]);
+										}}
+										className="w-full py-1.5 px-2 bg-[#16202e] hover:bg-[#1e2d40] text-slate-200 border border-[#2a394e] rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+									>
+										<Plus className="w-3 h-3 text-[#00e5ff]" />
+										<span>বর্তমান সময় ({(currentTime || 0).toFixed(1)}s) থেকে অংশ যোগ করুন</span>
+									</button>
+								</>
+							) : (
+								<div className="text-[10px] text-slate-400 text-center py-1">
+									প্রথমে বাম পাশ থেকে একটি ভিডিও আপলোড করুন।
+								</div>
+							)}
+						</div>
+					)}
+
 					{/* 🪄 Magic Studio Outro & CTA Card (Visible in Magic Mode) */}
 					{category === "magic" && (
 						<div className="bg-[#171422] border border-fuchsia-500/50 rounded-xl p-3 flex flex-col gap-3 shadow-xl">

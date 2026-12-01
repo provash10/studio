@@ -57,6 +57,11 @@ export default function CapCutStudioApp({ category = "main" }) {
 		text: "WAIT FOR IT... 🔥",
 	});
 
+	// Auto Clipper Highlight Segments (Only used when category === 'long')
+	const [highlightClips, setHighlightClips] = useState([]);
+	const [isDetectingHighlights, setIsDetectingHighlights] = useState(false);
+	const [highlightDetectSource, setHighlightDetectSource] = useState("");
+
 	// Right Editing Checklist States
 	const [mirror, setMirror] = useState(category === "magic" ? false : true);
 	const [applyZoom, setApplyZoom] = useState(category === "magic" ? false : true);
@@ -173,6 +178,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const handleRegenerateScript = async () => {
 		if (!videoFilename) return;
 		setIsGeneratingScript(true);
+		const activeHighlights =
+			category === "long"
+				? highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 0.5)
+				: null;
 		try {
 			const sRes = await fetch("/api/ai/script", {
 				method: "POST",
@@ -189,6 +198,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 					trimStart: autoTrim40s ? trimStart : 0,
 					trimEnd: autoTrim40s ? trimEnd : 0,
 					cliffhangerHook: cliffhangerHook.enabled ? cliffhangerHook : null,
+					highlightClips: activeHighlights?.length ? activeHighlights : null,
 				}),
 			});
 			const sData = await sRes.json();
@@ -254,9 +264,45 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 	};
 
-	// Auto-populate captions whenever a video is loaded and captions are empty (disabled for magic category)
+	// Detect Important Highlight Clips via AI Vision (for Auto Clipper)
+	const handleDetectHighlights = async (optFile, optMode, optTitle) => {
+		const targetFile = optFile || videoFilename;
+		if (!targetFile) return;
+		const targetMode = optMode || (aspectRatio === "9:16" ? "short" : "long");
+
+		setIsDetectingHighlights(true);
+		setErrorMessage("");
+		try {
+			const res = await fetch("/api/ai/highlights", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					filename: targetFile,
+					targetMode,
+					videoTitle: optTitle || videoTitle,
+				}),
+			});
+			const data = await res.json();
+			if (data.success && Array.isArray(data.clips)) {
+				setHighlightClips(data.clips);
+				setHighlightDetectSource(data.source || "");
+				// Clear previous generated voice/script so next Create Video matches new highlights
+				setCurrentScript("");
+				setVoiceoverFileName(null);
+			} else if (data.error) {
+				setErrorMessage(data.error);
+			}
+		} catch (err) {
+			console.error("Highlight detection error:", err);
+			setErrorMessage(err.message || "Failed to detect highlights");
+		} finally {
+			setIsDetectingHighlights(false);
+		}
+	};
+
+	// Auto-populate captions whenever a video is loaded and captions are empty (disabled for magic and long auto-clipper initial load)
 	useEffect(() => {
-		if (category !== "magic" && videoFilename && autoCaption.segments.length === 0) {
+		if (category !== "magic" && category !== "long" && videoFilename && autoCaption.segments.length === 0) {
 			handleGenerateAutoCaptions();
 		}
 	}, [videoFilename, category]);
@@ -498,8 +544,13 @@ export default function CapCutStudioApp({ category = "main" }) {
 					});
 				}
 
-				// Automatically generate timed auto captions immediately on upload (non-magic only)
-				if (category !== "magic") {
+				// Automatically generate timed auto captions immediately on upload (non-magic only),
+				// or auto-detect highlight clips in Auto Clipper ('long') category
+				if (category === "long") {
+					setHighlightClips([]);
+					setHighlightDetectSource("");
+					handleDetectHighlights(data.filename, aspectRatio === "9:16" ? "short" : "long", file.name);
+				} else if (category !== "magic") {
 					handleGenerateAutoCaptions(data.filename, videoDur);
 				}
 			} else {
@@ -535,6 +586,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setTrimStart(0);
 		setTrimEnd(0);
 		setCliffhangerHook({ enabled: false, start: 0, end: 0, text: "WAIT FOR IT... 🔥" });
+		setHighlightClips([]);
+		setHighlightDetectSource("");
 		setCurrentTime(0);
 		setSeekTime(null);
 	};
@@ -558,6 +611,11 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setPreviewMode("raw");
+		if (category === "long") {
+			setHighlightClips([]);
+			setHighlightDetectSource("");
+			handleDetectHighlights("sample_crash.mp4", aspectRatio === "9:16" ? "short" : "long", "Rustic wooden... (Sample)");
+		}
 	};
 
 	// 1. Dedicated Direct AI Voice & Captions Generator
@@ -569,6 +627,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 
 		setIsGeneratingVoice(true);
 		setErrorMessage("");
+		const activeHighlights =
+			category === "long"
+				? highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 0.5)
+				: null;
 
 		try {
 			let script = "";
@@ -587,6 +649,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 					trimStart: autoTrim40s ? trimStart : 0,
 					trimEnd: autoTrim40s ? trimEnd : 0,
 					cliffhangerHook: cliffhangerHook.enabled ? cliffhangerHook : null,
+					highlightClips: activeHighlights?.length ? activeHighlights : null,
 				}),
 			});
 			const scriptData = await scriptRes.json();
@@ -682,6 +745,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 
 		try {
 			const isMagic = category === "magic";
+			const activeHighlights =
+				category === "long"
+					? highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 0.5)
+					: [];
 			// If re-creating video or options.forceNewVoice is passed, generate fresh voice & script (non-magic only)
 			const shouldSynthesizeVoice = !isMagic && (Boolean(options?.forceNewVoice) || !voiceoverFileName || Boolean(processedVideoUrl));
 			let currentVoice = shouldSynthesizeVoice ? null : (isMagic ? null : voiceoverFileName);
@@ -709,6 +776,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 							trimStart: autoTrim40s ? trimStart : 0,
 							trimEnd: autoTrim40s ? trimEnd : 0,
 							cliffhangerHook: cliffhangerHook.enabled ? cliffhangerHook : null,
+							highlightClips: activeHighlights.length ? activeHighlights : null,
 						}),
 					});
 					const scriptData = await scriptRes.json();
@@ -810,6 +878,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						end: trimEnd,
 					},
 					cliffhangerHook,
+					highlightClips: activeHighlights,
 					autoCaption: isMagic ? { enabled: false, segments: [] } : captionPayload,
 					mirror: isMagic ? false : mirror,
 					blackBgLayer: isMagic ? false : blackBgLayer,
@@ -1184,6 +1253,15 @@ export default function CapCutStudioApp({ category = "main" }) {
 						setCtaOverlaysEnabled={setCtaOverlaysEnabled}
 						magicClipFilename={magicClipFilename}
 						setMagicClipFilename={setMagicClipFilename}
+						aspectRatio={aspectRatio}
+						setAspectRatio={handleAspectRatioChange}
+						currentTime={currentTime}
+						onSeek={(t) => setSeekTime(t + Math.random() * 0.0001)}
+						highlightClips={highlightClips}
+						setHighlightClips={setHighlightClips}
+						isDetectingHighlights={isDetectingHighlights}
+						highlightDetectSource={highlightDetectSource}
+						onDetectHighlights={handleDetectHighlights}
 					/>
 				</div>
 			</div>
