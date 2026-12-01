@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import path from "node:path";
 import fs from "node:fs";
-import { generateScriptWithVideoVision, getGeminiApiKey } from "@/services/ai/videoVision";
+import {
+	generateScriptWithVideoVision,
+	generateConnectedClipScripts,
+	getGeminiApiKey,
+} from "@/services/ai/videoVision";
 
 export async function POST(request) {
 	try {
@@ -20,10 +24,37 @@ export async function POST(request) {
 			trimEnd = 0,
 			cliffhangerHook = null,
 			highlightClips = null,
+			perClip = false,
 		} = await request.json();
 
 		// Auto-detect Gemini API Key if none was passed
 		const effectiveApiKey = apiKey || getGeminiApiKey();
+
+		// 0. Per-clip connected script generation for Auto Clipper (each clip gets its own matched script)
+		if (perClip && videoFilename && Array.isArray(highlightClips) && highlightClips.length > 0) {
+			const videoPath = path.join(process.cwd(), "public", "uploads", videoFilename);
+			if (fs.existsSync(videoPath)) {
+				const perClipRes = await generateConnectedClipScripts({
+					videoPath,
+					clips: highlightClips,
+					language,
+					apiKey: effectiveApiKey,
+					videoTitle,
+					videoSpeed: Number(videoSpeed) || 1.0,
+					mode: videoType === "shorts" ? "short" : "long",
+				});
+				if (perClipRes.success && Array.isArray(perClipRes.scripts)) {
+					const combinedScript = perClipRes.scripts.map((s) => s.script).join(" ");
+					return NextResponse.json({
+						success: true,
+						perClip: true,
+						scripts: perClipRes.scripts,
+						script: combinedScript,
+						source: perClipRes.source,
+					});
+				}
+			}
+		}
 
 		// 1. If a video file exists, use AI Video Vision (Gemini watches the real video scenes!)
 		if (videoFilename) {

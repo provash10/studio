@@ -142,7 +142,11 @@ export async function POST(request) {
 						const s = Math.max(0, Number(c.start) || 0);
 						const maxDur = metadata.duration > 0 ? metadata.duration : 99999;
 						const e = Math.min(maxDur, Number(c.end) || 0);
-						return { start: s, end: e };
+						return {
+							start: s,
+							end: e,
+							voiceoverFileName: c.voiceoverFileName || null,
+						};
 					})
 					.filter((c) => c.end > c.start + 0.5)
 			: [];
@@ -219,27 +223,50 @@ export async function POST(request) {
 			}
 		}
 
-		// Input 2 (Optional): Voiceover Audio Track
+		// Input 2 (Optional): Single Global Voiceover OR Per-Clip Connected Voiceovers
 		let voiceInputIdx = -1;
 		let voiceDuration = 0;
-		if (voiceoverEnabled && voiceoverFileName) {
-			const cleanName = path.basename(voiceoverFileName);
+		const perClipVoiceInputs = [];
+
+		async function resolveVoiceFile(vName) {
+			if (!vName) return null;
+			const cleanName = path.basename(vName);
 			const candidatePaths = [
 				path.join(voiceDir, cleanName),
 				path.join(process.cwd(), "public", "temp", cleanName),
 				path.join(process.cwd(), "public", cleanName),
-				path.isAbsolute(voiceoverFileName) ? voiceoverFileName : null,
+				path.isAbsolute(vName) ? vName : null,
 			].filter(Boolean);
-
-			let foundVoicePath = null;
 			for (const cand of candidatePaths) {
 				try {
 					await fs.access(cand);
-					foundVoicePath = cand;
-					break;
+					return cand;
 				} catch {}
 			}
+			return null;
+		}
 
+		const hasPerClipVoices = voiceoverEnabled && validHighlights.some((c) => Boolean(c.voiceoverFileName));
+		if (hasPerClipVoices) {
+			for (let k = 0; k < validHighlights.length; k++) {
+				const vPath = await resolveVoiceFile(validHighlights[k].voiceoverFileName);
+				if (vPath) {
+					try {
+						const vMeta = await probeVideo(vPath);
+						ffmpegArgs.push("-i", vPath);
+						perClipVoiceInputs.push({
+							inputIdx: currentInputIndex++,
+							voiceDur: vMeta.duration || 0,
+						});
+					} catch {
+						perClipVoiceInputs.push(null);
+					}
+				} else {
+					perClipVoiceInputs.push(null);
+				}
+			}
+		} else if (voiceoverEnabled && voiceoverFileName) {
+			const foundVoicePath = await resolveVoiceFile(voiceoverFileName);
 			if (foundVoicePath) {
 				try {
 					const voiceMeta = await probeVideo(foundVoicePath);
@@ -251,11 +278,7 @@ export async function POST(request) {
 					console.warn("Error probing voiceover track:", foundVoicePath, e.message);
 				}
 			} else {
-				console.warn(
-					"Voiceover track not found in any candidate path:",
-					voiceoverFileName,
-					candidatePaths,
-				);
+				console.warn("Voiceover track not found:", voiceoverFileName);
 			}
 		}
 
@@ -567,20 +590,66 @@ export async function POST(request) {
 			audioMixLabels.push("[aorig]");
 		}
 
+		const hasAnyVoiceover = voiceInputIdx !== -1 || perClipVoiceInputs.some(Boolean);
+
 		// (b) BGM Track (ducked when voiceover is present so narration is crystal clear)
 		if (bgmInputIdx !== -1) {
 			let bVol = Number.parseFloat(bgmVolume);
 			if (Number.isNaN(bVol) || bVol <= 0) {
-				bVol = voiceInputIdx !== -1 ? 0.12 : 0.25;
-			} else if (voiceInputIdx !== -1 && bVol > 0.15) {
+				bVol = hasAnyVoiceover ? 0.12 : 0.25;
+			} else if (hasAnyVoiceover && bVol > 0.15) {
 				bVol = 0.12; // Lower BGM volume when voiceover is present
 			}
 			filters.push(`[${bgmInputIdx}:a]volume=${bVol.toFixed(2)}[abgm]`);
 			audioMixLabels.push("[abgm]");
 		}
 
-		// (c) Voiceover Track (boosted for crisp and clear speech with exact video speed sync)
-		if (voiceInputIdx !== -1) {
+		// (c) Voiceover Track: Per-Clip Synced Concat OR Single Track
+		if (perClipVoiceInputs.some(Boolean)) {
+			const vVol = Number.parseFloat(voiceoverVolume) || 1.4;
+			const cvLabels = [];
+
+			if (isHookActive) {
+				const hookPlayDur = Math.max(
+					0.4,
+					((Number(cliffhangerHook.end) || 43.0) - (Number(cliffhangerHook.start) || 40.5)) / effectiveSpeed
+				);
+				filters.push(
+					`aevalsrc=0:d=${hookPlayDur.toFixed(3)},aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS[cvhook]`
+				);
+				cvLabels.push("[cvhook]");
+			}
+
+			for (let k = 0; k < validHighlights.length; k++) {
+				const clipPlayDur = Math.max(
+					0.5,
+					(validHighlights[k].end - validHighlights[k].start) / effectiveSpeed
+				);
+				const vEntry = perClipVoiceInputs[k];
+				if (vEntry) {
+					const vDur = vEntry.voiceDur || clipPlayDur;
+					const chain = ["aformat=sample_rates=44100:channel_layouts=stereo", `volume=${vVol.toFixed(2)}`];
+					if (vDur > clipPlayDur * 0.96) {
+						const tempo = Math.min(1.45, vDur / Math.max(0.4, clipPlayDur * 0.94));
+						chain.push(`atempo=${tempo.toFixed(3)}`);
+					}
+					chain.push(`apad=whole_dur=${clipPlayDur.toFixed(3)}`, `atrim=0:${clipPlayDur.toFixed(3)}`, "asetpts=PTS-STARTPTS");
+					filters.push(`[${vEntry.inputIdx}:a]${chain.join(",")}[cv${k}]`);
+				} else {
+					filters.push(
+						`aevalsrc=0:d=${clipPlayDur.toFixed(3)},aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS[cv${k}]`
+					);
+				}
+				cvLabels.push(`[cv${k}]`);
+			}
+
+			if (cvLabels.length > 1) {
+				filters.push(`${cvLabels.join("")}concat=n=${cvLabels.length}:v=0:a=1[avoice]`);
+			} else {
+				filters.push(`${cvLabels[0]}acopy[avoice]`);
+			}
+			audioMixLabels.unshift("[avoice]");
+		} else if (voiceInputIdx !== -1) {
 			const vVol = Number.parseFloat(voiceoverVolume) || 1.4;
 			const vFilters = [`volume=${vVol.toFixed(2)}`];
 			if (effectiveSpeed !== 1.0) {

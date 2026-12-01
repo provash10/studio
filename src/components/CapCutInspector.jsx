@@ -34,6 +34,7 @@ import {
 	Monitor,
 	Smartphone,
 	Loader2,
+	Download,
 } from "lucide-react";
 import CapCutCompositionTracks from "./CapCutCompositionTracks";
 
@@ -120,6 +121,8 @@ export default function CapCutInspector({
 	isDetectingHighlights = false,
 	highlightDetectSource = "",
 	onDetectHighlights,
+	shortResults = [],
+	onSelectShort,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -317,7 +320,7 @@ export default function CapCutInspector({
 									<span>Auto Clipper (গুরুত্বপূর্ণ অংশ)</span>
 								</div>
 								<span className="text-[9px] text-[#00e5ff] font-mono bg-[#00e5ff]/15 px-2 py-0.5 rounded-full border border-[#00e5ff]/40 font-bold">
-									{aspectRatio === "9:16" ? "9:16 Short" : "16:9 Long"}
+									{aspectRatio === "9:16" ? "3-5 Shorts (9:16)" : "1 Long Video (16:9)"}
 								</span>
 							</div>
 
@@ -326,8 +329,12 @@ export default function CapCutInspector({
 								<button
 									type="button"
 									onClick={() => {
+										const wasShort = aspectRatio === "9:16";
 										if (setAspectRatio) setAspectRatio("16:9");
 										if (setVideoType) setVideoType("long");
+										if (wasShort && videoFilename && onDetectHighlights && !isDetectingHighlights) {
+											onDetectHighlights(videoFilename, "long");
+										}
 									}}
 									className={`py-1.5 px-2 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
 										aspectRatio !== "9:16"
@@ -336,13 +343,17 @@ export default function CapCutInspector({
 									}`}
 								>
 									<Monitor className="w-3.5 h-3.5" />
-									<span>Long (16:9)</span>
+									<span>1 Long (16:9)</span>
 								</button>
 								<button
 									type="button"
 									onClick={() => {
+										const wasLong = aspectRatio !== "9:16";
 										if (setAspectRatio) setAspectRatio("9:16");
 										if (setVideoType) setVideoType("shorts");
+										if (wasLong && videoFilename && onDetectHighlights && !isDetectingHighlights) {
+											onDetectHighlights(videoFilename, "short");
+										}
 									}}
 									className={`py-1.5 px-2 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
 										aspectRatio === "9:16"
@@ -351,7 +362,7 @@ export default function CapCutInspector({
 									}`}
 								>
 									<Smartphone className="w-3.5 h-3.5" />
-									<span>Short (9:16)</span>
+									<span>3-5 Shorts (9:16)</span>
 								</button>
 							</div>
 
@@ -534,6 +545,51 @@ export default function CapCutInspector({
 										<Plus className="w-3 h-3 text-[#00e5ff]" />
 										<span>বর্তমান সময় ({(currentTime || 0).toFixed(1)}s) থেকে অংশ যোগ করুন</span>
 									</button>
+
+									{/* Generated Shorts List (When 3-5 separate Shorts were rendered) */}
+									{Array.isArray(shortResults) && shortResults.length > 0 && (
+										<div className="mt-1 p-2 rounded-lg bg-[#0d1a16] border border-emerald-500/40 flex flex-col gap-1.5">
+											<div className="flex items-center justify-between text-[10px]">
+												<span className="font-bold text-emerald-300 flex items-center gap-1">
+													<CheckCircle2 className="w-3.5 h-3.5" />
+													তৈরি হওয়া Short ভিডিও ({shortResults.length}টি)
+												</span>
+												<span className="text-[9px] text-slate-400 font-mono">Saved in Studio</span>
+											</div>
+											<div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
+												{shortResults.map((sItem, sIdx) => (
+													<div
+														key={sItem.id || sIdx}
+														className={`flex items-center justify-between px-2 py-1 rounded text-[10px] border ${
+															processedFilename === sItem.filename
+																? "bg-emerald-500/15 border-emerald-400 text-white"
+																: "bg-[#111917] border-[#1f332a] text-slate-300"
+														}`}
+													>
+														<button
+															type="button"
+															onClick={() => onSelectShort && onSelectShort(sItem)}
+															className="flex items-center gap-1.5 min-w-0 text-left flex-1 cursor-pointer hover:text-[#00e5ff]"
+															title="প্লেয়ারে দেখুন"
+														>
+															<Play className="w-2.5 h-2.5 text-emerald-400 shrink-0 fill-current" />
+															<span className="truncate font-semibold">
+																#{sIdx + 1} {sItem.label} ({sItem.duration}s)
+															</span>
+														</button>
+														<a
+															href={sItem.url}
+															download={sItem.filename}
+															className="ml-2 p-1 rounded bg-emerald-600/30 hover:bg-emerald-500 text-emerald-300 hover:text-black transition-colors shrink-0"
+															title="ডাউনলোড করুন"
+														>
+															<Download className="w-2.5 h-2.5" />
+														</a>
+													</div>
+												))}
+											</div>
+										</div>
+									)}
 								</>
 							) : (
 								<div className="text-[10px] text-slate-400 text-center py-1">

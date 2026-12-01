@@ -459,25 +459,33 @@ function buildFallbackHighlights(duration, targetMode = "long") {
 	}
 
 	if (targetMode === "short") {
-		// Pick 2-3 punchy high-interest windows totaling ~24-45s
-		const clipLen = Math.min(14, Math.max(6, duration * 0.18));
-		const points = [
-			{ ratio: 0.04, label: "Opening Hook" },
-			{ ratio: 0.45, label: "Main Action Peak" },
-			{ ratio: 0.78, label: "Climax & Ending" },
+		// Pick 3 to 5 distinct standalone Short clips depending on source video length
+		const desiredCount = duration >= 150 ? 5 : duration >= 75 ? 4 : 3;
+		const clipLen = Math.min(35, Math.max(8, (duration * 0.72) / desiredCount));
+		const shortLabels = [
+			"Viral Opening Moment",
+			"Turning Point",
+			"High Tension Peak",
+			"Dramatic Climax",
+			"Shocking Finale",
 		];
-		const clips = points.map((p, i) => {
-			const s = Math.max(0, Math.min(duration - clipLen, duration * p.ratio));
-			return {
-				id: `clip_${i}`,
-				start: Number(s.toFixed(1)),
-				end: Number(Math.min(duration, s + clipLen).toFixed(1)),
-				label: p.label,
-				reason: "Key pacing highlight",
-				enabled: true,
-			};
-		});
-		return normalizeHighlightClips(clips, duration);
+		const clips = [];
+		for (let i = 0; i < desiredCount; i++) {
+			const ratio = i / desiredCount + 0.03;
+			const s = Math.max(0, Math.min(duration - clipLen, duration * ratio));
+			const e = Math.min(duration, s + clipLen);
+			if (e - s >= 3) {
+				clips.push({
+					id: `clip_${i}`,
+					start: Number(s.toFixed(1)),
+					end: Number(e.toFixed(1)),
+					label: shortLabels[i] || `Short Clip ${i + 1}`,
+					reason: "Standalone viral Short highlight",
+					enabled: true,
+				});
+			}
+		}
+		return normalizeHighlightClips(clips, duration).slice(0, 5);
 	}
 
 	// Long highlight mode: pick 4 evenly spaced key chapters (~45-55% of full video)
@@ -512,15 +520,15 @@ export async function detectVideoHighlights({
 	apiKey = "",
 	videoTitle = "",
 }) {
-	const frameCount = targetMode === "short" ? 12 : 16;
+	const frameCount = targetMode === "short" ? 15 : 16;
 	const { duration, frames } = await extractKeyFrames(videoPath, frameCount, 0, null, null, null);
 	const effectiveKey = apiKey || getGeminiApiKey();
 
 	if (effectiveKey && frames.length > 0) {
 		const targetSummary =
 			targetMode === "short"
-				? `Select 2 to 3 most exciting/important segments whose combined duration is between 20 and 50 seconds (for a viral 9:16 Short/Reel).`
-				: `Select 3 to 6 most important story/action segments whose combined duration is around 35% to 65% of the ${duration.toFixed(1)}s video (skipping boring/slow filler, for a 16:9 Long highlight video).`;
+				? `Select 3 to 5 distinct, standalone viral highlight clips from across the ${duration.toFixed(1)}s video (each clip will become its OWN separate 9:16 Short video, ideally 10 to 40 seconds each depending on source duration).`
+				: `Select 3 to 6 sequential, story-connected important segments whose combined duration is around 35% to 65% of the ${duration.toFixed(1)}s video (flowing smoothly in chronological order for 1 compiled 16:9 Long highlight video).`;
 
 		const frameIndexDesc = frames
 			.map((f, idx) => `Image ${idx + 1} = ${f.timestamp.toFixed(1)}s`)
@@ -601,4 +609,232 @@ RULES:
 		clips: buildFallbackHighlights(duration, targetMode),
 		source: `Studio Smart Pacing Analyzer (${frames.length} frames sampled)`,
 	};
+}
+
+/**
+ * Generates per-clip voiceover scripts aligned strictly to each clip's duration.
+ * - In 'long' mode: scripts flow seamlessly from Clip 1 -> Clip 2 -> ... as one continuous connected story.
+ * - In 'short' mode: each clip gets a self-contained viral hook + commentary matching its own duration.
+ */
+export async function generateConnectedClipScripts({
+	videoPath,
+	clips = [],
+	language = "en",
+	apiKey = "",
+	videoTitle = "",
+	videoSpeed = 1.0,
+	mode = "long",
+}) {
+	if (!Array.isArray(clips) || clips.length === 0) {
+		return { success: false, scripts: [], error: "No clips provided" };
+	}
+
+	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
+	const wordsPerSec = language === "bn" ? 1.55 : 2.15;
+	const effectiveKey = apiKey || getGeminiApiKey();
+	const ffmpegBin = getFfmpegBin();
+	const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-clip-frames-"));
+	const allFrames = [];
+	const clipSpecs = [];
+
+	try {
+		for (let i = 0; i < clips.length; i++) {
+			const c = clips[i];
+			const s = Math.max(0, Number(c.start) || 0);
+			const e = Math.max(s + 1, Number(c.end) || s + 6);
+			const clipPlayDur = (e - s) / speedFactor;
+			const speechWindow = Math.max(1.8, clipPlayDur - 0.65);
+			const targetWords = Math.max(4, Math.round(speechWindow * wordsPerSec));
+			const minWords = Math.max(3, Math.round(targetWords * 0.8));
+			const maxWords = Math.max(5, Math.round(targetWords * 1.1));
+
+			clipSpecs.push({
+				index: i,
+				id: c.id || `clip_${i}`,
+				start: s,
+				end: e,
+				playDuration: Number(clipPlayDur.toFixed(2)),
+				label: c.label || `Clip ${i + 1}`,
+				targetWords,
+				minWords,
+				maxWords,
+			});
+
+			// Extract 2 frames inside this clip (25% and 75% into clip)
+			const sampleOffsets = [s + (e - s) * 0.25, s + (e - s) * 0.72];
+			for (let fIdx = 0; fIdx < sampleOffsets.length; fIdx++) {
+				const ts = sampleOffsets[fIdx];
+				const outImg = path.join(tempDir, `c${i}_f${fIdx}.jpg`);
+				try {
+					await execFileAsync(ffmpegBin, [
+						"-ss", ts.toFixed(2),
+						"-i", videoPath,
+						"-vframes", "1",
+						"-q:v", "4",
+						"-vf", "scale=480:-1",
+						"-y",
+						outImg,
+					]);
+					const buf = await fs.readFile(outImg);
+					allFrames.push({
+						clipIndex: i,
+						timestamp: ts,
+						base64: buf.toString("base64"),
+					});
+				} catch (err) {
+					console.warn(`Clip ${i} frame extract note:`, err.message);
+				}
+			}
+		}
+	} finally {
+		fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+	}
+
+	if (effectiveKey && allFrames.length > 0) {
+		const clipRulesDesc = clipSpecs
+			.map((spec, idx) => {
+				const frameCountForClip = allFrames.filter((f) => f.clipIndex === idx).length;
+				return `- Clip ${idx + 1} ("${spec.label}", ${spec.start.toFixed(1)}s to ${spec.end.toFixed(1)}s, play length ${spec.playDuration}s, ${frameCountForClip} frames): write ${spec.minWords}-${spec.maxWords} spoken words (target ~${spec.targetWords} words).`;
+			})
+			.join("\n");
+
+		const continuityRule =
+			mode === "short"
+				? `Each clip will become its OWN separate standalone 9:16 Short video, so each script must have its own catchy opening hook and satisfying ending.`
+				: `All clips belong to ONE single continuous 16:9 story video played back-to-back (${clipSpecs.length} connected parts). Clip 1 opens with a hook; Clip 2..${clipSpecs.length - 1} MUST smoothly continue from the previous clip's storyline ("Next...", "Right after that...", etc. naturally matching the new scene); the final clip delivers the climax resolution!`;
+
+		const prompt = `You are a master viral video narrator writing per-clip voiceover scripts for ${clipSpecs.length} clips from "${videoTitle || "this video"}".
+Language: ${language === "bn" ? "Natural, engaging Bangla commentary (প্রাকৃতিক আকর্ষণীয় বাংলা ধারাভাষ্য)" : "Energetic, engaging English commentary"}.
+
+CONTINUITY RULE:
+${continuityRule}
+
+STRICT PER-CLIP TIMING & WORD COUNT:
+${clipRulesDesc}
+
+OUTPUT FORMAT:
+Return ONLY a valid JSON array of ${clipSpecs.length} objects with NO markdown fences or extra text:
+[{"clipIndex": 0, "script": "clean spoken words only"}, ...]`;
+
+		const modelCandidates = [
+			"gemini-3.5-flash-lite",
+			"gemini-3-flash-preview",
+			"gemini-flash-lite-latest",
+			"gemini-flash-latest",
+		];
+
+		const parts = allFrames.map((f) => ({
+			inline_data: {
+				mime_type: "image/jpeg",
+				data: f.base64,
+			},
+		}));
+		parts.push({ text: prompt });
+
+		for (const model of modelCandidates) {
+			try {
+				const res = await fetch(
+					`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${effectiveKey}`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							contents: [{ parts }],
+							generationConfig: {
+								temperature: 0.55,
+								maxOutputTokens: 4096,
+							},
+						}),
+					}
+				);
+
+				if (res.ok) {
+					const data = await res.json();
+					const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+					const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+					if (jsonMatch) {
+						const parsed = JSON.parse(jsonMatch[0]);
+						if (Array.isArray(parsed) && parsed.length > 0) {
+							const scripts = clipSpecs.map((spec, idx) => {
+								const found = parsed.find((p) => Number(p.clipIndex) === idx) || parsed[idx];
+								let text = String(found?.script || "")
+									.replace(/[\*\_\#]/g, "")
+									.replace(/\s+/g, " ")
+									.trim();
+								if (!text) {
+									text = buildSingleClipFallback(spec, idx, clipSpecs.length, language, mode);
+								}
+								return {
+									clipIndex: idx,
+									id: spec.id,
+									start: spec.start,
+									end: spec.end,
+									playDuration: spec.playDuration,
+									script: text,
+								};
+							});
+
+							return {
+								success: true,
+								scripts,
+								source: `Google Gemini Vision Connected Scripts (${model}, ${clipSpecs.length} clips)`,
+							};
+						}
+					}
+				}
+			} catch (err) {
+				console.warn(`Per-clip script note (${model}):`, err.message);
+			}
+		}
+	}
+
+	// Deterministic connected fallback scripts
+	const fallbackScripts = clipSpecs.map((spec, idx) => ({
+		clipIndex: idx,
+		id: spec.id,
+		start: spec.start,
+		end: spec.end,
+		playDuration: spec.playDuration,
+		script: buildSingleClipFallback(spec, idx, clipSpecs.length, language, mode),
+	}));
+
+	return {
+		success: true,
+		scripts: fallbackScripts,
+		source: `Studio Connected Clip Script Engine (${clipSpecs.length} clips)`,
+	};
+}
+
+function buildSingleClipFallback(spec, idx, total, language, mode) {
+	const isFirst = idx === 0;
+	const isLast = idx === total - 1;
+	let base = "";
+
+	if (language === "bn") {
+		if (mode === "short") {
+			base = `দেখুন এই মুহূর্তে কী অসাধারণ এক দৃশ্য ঘটে! প্রতিটি সেকেন্ডেই উত্তেজনা বাড়ছে, যা শেষ পর্যন্ত না দেখলে বিশ্বাসই করবেন না!`;
+		} else if (isFirst) {
+			base = `ভিডিওর শুরুতেই লক্ষ্য করুন দারুণ এক মুহূর্ত! দৃশ্যটি সাধারণ মনে হলেও সামনে যা ঘটছে তা আপনাকে অবাক করবে।`;
+		} else if (isLast) {
+			base = `এবং ঠিক শেষ মুহূর্তে এসে পুরো ঘটনাটির চূড়ান্ত পরিণতি দেখা যায়, যা সত্যিই অসাধারণ একটি সমাপ্তি!`;
+		} else {
+			base = `এরপরই দৃশ্যপট আরও রোমাঞ্চকর হয়ে ওঠে! লক্ষ্য করুন ঠিক এই মুহূর্তে পরিস্থিতি কীভাবে বদলে যাচ্ছে।`;
+		}
+	} else {
+		if (mode === "short") {
+			base = `Watch closely what unfolds right here in this incredible moment! Every second builds up to an unforgettable payoff!`;
+		} else if (isFirst) {
+			base = `Right from the opening scene, something remarkable begins to unfold—watch closely as the momentum starts building.`;
+		} else if (isLast) {
+			base = `And finally, everything comes together in this dramatic conclusion that brings the whole story to a thrilling finish!`;
+		} else {
+			base = `Right after that moment, the action steps up even further! Watch how the scene shifts in the next instant.`;
+		}
+	}
+
+	const words = base.split(/\s+/).filter(Boolean);
+	if (words.length > spec.maxWords) {
+		return words.slice(0, spec.maxWords).join(" ");
+	}
+	return base;
 }

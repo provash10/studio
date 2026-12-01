@@ -61,6 +61,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [highlightClips, setHighlightClips] = useState([]);
 	const [isDetectingHighlights, setIsDetectingHighlights] = useState(false);
 	const [highlightDetectSource, setHighlightDetectSource] = useState("");
+	const [shortResults, setShortResults] = useState([]);
 
 	// Right Editing Checklist States
 	const [mirror, setMirror] = useState(category === "magic" ? false : true);
@@ -579,6 +580,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setExportResult(null);
+		setShortResults([]);
 		setPreviewMode("raw");
 		setVoiceoverFileName(null);
 		setVoiceoverEnabled(false);
@@ -588,6 +590,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setCliffhangerHook({ enabled: false, start: 0, end: 0, text: "WAIT FOR IT... 🔥" });
 		setHighlightClips([]);
 		setHighlightDetectSource("");
+		setShortResults([]);
 		setCurrentTime(0);
 		setSeekTime(null);
 	};
@@ -597,6 +600,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setExportResult(null);
+		setShortResults([]);
 		setPreviewMode("raw");
 		setVoiceoverFileName(null);
 	};
@@ -614,6 +618,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		if (category === "long") {
 			setHighlightClips([]);
 			setHighlightDetectSource("");
+			setShortResults([]);
 			handleDetectHighlights("sample_crash.mp4", aspectRatio === "9:16" ? "short" : "long", "Rustic wooden... (Sample)");
 		}
 	};
@@ -733,6 +738,95 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 	};
 
+	// Helper: Shift & clamp TTS segments into a clip's play window [offsetSec, offsetSec + clipPlayDur]
+	const alignClipCaptionSegments = (rawSegs, clipPlayDur, voiceDur, offsetSec) => {
+		if (!Array.isArray(rawSegs) || rawSegs.length === 0) return [];
+		const actualSpeechDur = voiceDur > clipPlayDur * 0.96 ? clipPlayDur * 0.94 : (voiceDur || clipPlayDur);
+		const timeScale = voiceDur > 0 ? actualSpeechDur / voiceDur : 1;
+		return rawSegs.map((seg) => {
+			const s = offsetSec + Math.max(0, (Number(seg.start) || 0) * timeScale);
+			const e = Math.min(
+				offsetSec + clipPlayDur - 0.05,
+				Math.max(s + 0.15, offsetSec + (Number(seg.end) || 0.5) * timeScale)
+			);
+			return {
+				...seg,
+				start: Number(s.toFixed(2)),
+				end: Number(e.toFixed(2)),
+			};
+		});
+	};
+
+	// Helper: Build base FFmpeg /api/process payload
+	const buildProcessRequestBody = ({
+		isMagic,
+		clips,
+		singleVoiceFile,
+		captionObj,
+		targetAspect,
+		targetType,
+	}) => ({
+		filename: videoFilename,
+		videoType: targetType || videoType,
+		aspectRatio: targetAspect || aspectRatio,
+		resolution,
+		trim: {
+			enabled: autoTrim40s,
+			start: trimStart,
+			end: trimEnd,
+		},
+		cliffhangerHook,
+		highlightClips: clips || [],
+		autoCaption: isMagic ? { enabled: false, segments: [] } : captionObj,
+		mirror: isMagic ? false : mirror,
+		blackBgLayer: isMagic ? false : blackBgLayer,
+		videoScale: isMagic ? 100 : videoScale,
+		applyZoom: isMagic ? false : applyZoom,
+		colorFilter: isMagic ? "none" : colorFilter,
+		brightness: isMagic ? 0.0 : brightness,
+		contrast: isMagic ? 1.0 : contrast,
+		saturation: isMagic ? 1.0 : saturation,
+		speedShift: isMagic ? false : true,
+		videoSpeed: isMagic ? 1.0 : videoSpeed,
+		muteOriginalAudio: isMagic ? Boolean(muteOriginalAudio) : editMode === "auto" ? true : Boolean(muteOriginalAudio),
+		originalAudioVolume: isMagic
+			? muteOriginalAudio
+				? 0.0
+				: Number(originalAudioVolume) || 1.0
+			: editMode === "auto" || muteOriginalAudio
+				? 0.0
+				: Number(originalAudioVolume) || 1.0,
+		applyAudioEqualizer: isMagic ? false : true,
+		stereoDelay: isMagic ? 0 : 20,
+		bgmEnabled: Boolean(bgmEnabled),
+		bgmTrackName: bgmTrackName || (isMagic ? "bg2.mp4" : "bg3.mp4"),
+		bgmVolume: isMagic ? Number(bgmVolume) || 0.08 : 0.12,
+		metadataClean: isMagic ? false : true,
+		voiceoverEnabled: Boolean(singleVoiceFile || clips?.some((c) => c.voiceoverFileName)),
+		voiceoverFileName: singleVoiceFile || null,
+		voiceoverVolume: voiceoverVolume || 1.4,
+		fps: exportFps,
+		magicOutro: {
+			enabled: isMagic && magicOutroEnabled,
+			clipFilename: magicClipFilename || "default_magic_outro.mp4",
+		},
+		ctaOverlays: {
+			enabled: isMagic && ctaOverlaysEnabled,
+			showSubscribe: true,
+			showLike: true,
+			showShare: true,
+			startBeforeEnd: 7,
+		},
+		textOverlay,
+		showTextOverlay,
+		textPosition,
+		textScale,
+		stickerOverlay,
+		showStickerOverlay,
+		stickerPosition,
+		stickerScale,
+	});
+
 	// 2. Create Anti-Copyright Video via FFmpeg
 	const handleCreateVideo = async (options = {}) => {
 		if (!videoFilename) {
@@ -742,6 +836,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 
 		setIsCreatingVideo(true);
 		setErrorMessage("");
+		setShortResults([]);
 
 		try {
 			const isMagic = category === "magic";
@@ -749,6 +844,233 @@ export default function CapCutStudioApp({ category = "main" }) {
 				category === "long"
 					? highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 0.5)
 					: [];
+
+			// === AUTO CLIPPER ('long' category) WITH PER-CLIP (CLIP + VOICE) PIPELINE ===
+			if (category === "long" && activeHighlights.length > 0) {
+				const isShortBatchMode = aspectRatio === "9:16";
+				const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
+				const savedElevenKey = typeof window !== "undefined" ? localStorage.getItem("studio_elevenlabs_key") : "";
+
+				setCreatingStatus(
+					isShortBatchMode
+						? `1/3 Writing standalone Short scripts for ${activeHighlights.length} clips...`
+						: `1/3 Writing connected per-clip scripts for ${activeHighlights.length} parts...`
+				);
+
+				let perClipScripts = [];
+				try {
+					const scriptRes = await fetch("/api/ai/script", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							perClip: true,
+							prompt: videoTitle || "Dramatic scene",
+							language: selectedVoice.startsWith("bn-") ? "bn" : "en",
+							provider: "auto",
+							videoTitle,
+							videoFilename,
+							videoType: isShortBatchMode ? "shorts" : "long",
+							videoSpeed: speedFactor,
+							highlightClips: activeHighlights,
+						}),
+					});
+					const scriptData = await scriptRes.json();
+					if (scriptData.success && Array.isArray(scriptData.scripts)) {
+						perClipScripts = scriptData.scripts;
+					}
+				} catch (sErr) {
+					console.warn("Per-clip script error:", sErr);
+				}
+
+				const fullCombinedScript = perClipScripts.map((s) => s.script).join(" ");
+				if (fullCombinedScript) setCurrentScript(fullCombinedScript);
+
+				// Synthesize TTS voiceover individually for each clip
+				const clipsWithVoices = [];
+				let cumulativeOffset = 0;
+				const combinedCaptions = [];
+
+				for (let i = 0; i < activeHighlights.length; i++) {
+					const clip = activeHighlights[i];
+					const clipPlayDur = Math.max(1.0, (Number(clip.end) - Number(clip.start)) / speedFactor);
+					const clipText =
+						perClipScripts[i]?.script ||
+						(selectedVoice.startsWith("bn-")
+							? "দেখুন এই মুহূর্তে কী অসাধারণ এক দৃশ্য ঘটে যাচ্ছে!"
+							: "Watch closely what happens right here in this incredible moment!");
+
+					setCreatingStatus(`2/3 Creating voiceover ${i + 1}/${activeHighlights.length}...`);
+
+					let ttsFile = null;
+					let ttsDur = clipPlayDur;
+					let rawSegs = [];
+					try {
+						const ttsRes = await fetch("/api/ai/tts", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								text: clipText,
+								provider: voiceProvider,
+								voice: selectedVoice,
+								voiceId: selectedVoice,
+								apiKey: savedElevenKey || undefined,
+								rate: voiceRate,
+							}),
+						});
+						const ttsData = await ttsRes.json();
+						if (ttsData.success && ttsData.fileName) {
+							ttsFile = ttsData.fileName;
+							ttsDur = Number(ttsData.duration) || clipPlayDur;
+							rawSegs = ttsData.segments || [];
+						}
+					} catch (ttsErr) {
+						console.warn(`Clip ${i + 1} TTS error:`, ttsErr);
+					}
+
+					const syncedSegsForClip = alignClipCaptionSegments(
+						rawSegs,
+						clipPlayDur,
+						ttsDur,
+						isShortBatchMode ? 0 : cumulativeOffset
+					);
+					if (!isShortBatchMode) {
+						combinedCaptions.push(...syncedSegsForClip);
+						cumulativeOffset += clipPlayDur;
+					}
+
+					clipsWithVoices.push({
+						...clip,
+						playDuration: clipPlayDur,
+						voiceoverFileName: ttsFile,
+						script: clipText,
+						segments: syncedSegsForClip,
+					});
+				}
+
+				// Branch 1: SHORT MODE -> Render 3-5 separate 9:16 Short videos!
+				if (isShortBatchMode) {
+					const createdShorts = [];
+					let lastData = null;
+
+					for (let i = 0; i < clipsWithVoices.length; i++) {
+						const item = clipsWithVoices[i];
+						setCreatingStatus(`3/3 Rendering Short ${i + 1}/${clipsWithVoices.length} (${item.label || "Clip"})...`);
+
+						const capForShort = {
+							...autoCaption,
+							enabled: Boolean(autoCaption.enabled && item.segments.length > 0),
+							segments: item.segments,
+						};
+
+						const procRes = await fetch("/api/process", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify(
+								buildProcessRequestBody({
+									isMagic: false,
+									clips: [
+										{
+											start: item.start,
+											end: item.end,
+											voiceoverFileName: item.voiceoverFileName,
+										},
+									],
+									singleVoiceFile: item.voiceoverFileName,
+									captionObj: capForShort,
+									targetAspect: "9:16",
+									targetType: "shorts",
+								})
+							),
+						});
+						const procData = await procRes.json();
+						if (procData.success) {
+							lastData = procData;
+							createdShorts.push({
+								id: item.id || `short_${i}`,
+								label: item.label || `Short #${i + 1}`,
+								duration: Number(item.playDuration.toFixed(1)),
+								filename: procData.filename,
+								url: procData.url,
+								localDocPath: procData.localDocPath,
+							});
+						}
+					}
+
+					if (createdShorts.length > 0 && lastData) {
+						setShortResults(createdShorts);
+						setProcessedVideoUrl(createdShorts[0].url);
+						setProcessedFilename(createdShorts[0].filename);
+						setPreviewMode("copyright_free");
+						setExportResult(null);
+						setCreatingStatus(`✓ ${createdShorts.length}টি Short ভিডিও তৈরি সম্পন্ন!`);
+						setCreateToast({
+							filename: `${createdShorts.length} Short Videos Ready`,
+							localDocPath: createdShorts[0].localDocPath,
+							category,
+						});
+						setTimeout(() => {
+							setCreateToast((prev) => (prev?.category === category ? null : prev));
+						}, 6000);
+						return { ...lastData, shortResults: createdShorts };
+					}
+					setErrorMessage("Short video rendering failed");
+					setCreatingStatus("");
+					return null;
+				}
+
+				// Branch 2: LONG MODE -> Render 1 compiled 16:9 Long video with per-clip synced (Clip + Voice)
+				setCreatingStatus("3/3 Stitching (Clip + Voice) parts into 1 Long Video...");
+				const capForLong = {
+					...autoCaption,
+					enabled: Boolean(autoCaption.enabled && combinedCaptions.length > 0),
+					segments: combinedCaptions,
+				};
+				if (combinedCaptions.length > 0) {
+					setAutoCaption(capForLong);
+				}
+
+				const longRes = await fetch("/api/process", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(
+						buildProcessRequestBody({
+							isMagic: false,
+							clips: clipsWithVoices.map((c) => ({
+								start: c.start,
+								end: c.end,
+								voiceoverFileName: c.voiceoverFileName,
+							})),
+							singleVoiceFile: null,
+							captionObj: capForLong,
+							targetAspect: aspectRatio,
+							targetType: "long",
+						})
+					),
+				});
+				const longData = await longRes.json();
+				if (longData.success) {
+					setProcessedVideoUrl(longData.url);
+					setProcessedFilename(longData.filename);
+					setPreviewMode("copyright_free");
+					setExportResult(null);
+					setCreatingStatus("✓ Long Video তৈরি সম্পন্ন!");
+					setCreateToast({
+						filename: longData.filename,
+						localDocPath: longData.localDocPath,
+						category,
+					});
+					setTimeout(() => {
+						setCreateToast((prev) => (prev?.filename === longData.filename ? null : prev));
+					}, 6000);
+					return longData;
+				} else {
+					setErrorMessage(longData.error || "Long video processing failed");
+					setCreatingStatus("");
+					return null;
+				}
+			}
+
+			// === STANDARD / MAIN / ASMR / MAGIC FLOW (100% UNCHANGED) ===
 			// If re-creating video or options.forceNewVoice is passed, generate fresh voice & script (non-magic only)
 			const shouldSynthesizeVoice = !isMagic && (Boolean(options?.forceNewVoice) || !voiceoverFileName || Boolean(processedVideoUrl));
 			let currentVoice = shouldSynthesizeVoice ? null : (isMagic ? null : voiceoverFileName);
@@ -1262,6 +1584,12 @@ export default function CapCutStudioApp({ category = "main" }) {
 						isDetectingHighlights={isDetectingHighlights}
 						highlightDetectSource={highlightDetectSource}
 						onDetectHighlights={handleDetectHighlights}
+						shortResults={shortResults}
+						onSelectShort={(item) => {
+							setProcessedVideoUrl(item.url);
+							setProcessedFilename(item.filename);
+							setPreviewMode("copyright_free");
+						}}
 					/>
 				</div>
 			</div>

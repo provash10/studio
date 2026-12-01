@@ -9,18 +9,14 @@ export async function synthesizeSystemTTS({
 	outputPath,
 }) {
 	return new Promise((resolve, reject) => {
-		const escapedText = text.replace(/"/g, '""');
-		const psScript = `
-Add-Type -AssemblyName System.Speech;
-$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer;
-$synth.SetOutputToWaveFile('${outputPath.replace(/'/g, "''")}');
-$synth.Speak("${escapedText}");
-$synth.Dispose();
-`;
+		const escapedText = String(text).replace(/'/g, "''");
+		const safeOut = outputPath.replace(/'/g, "''");
+		const psScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${safeOut}'); $s.Speak('${escapedText}'); $s.Dispose()`;
+		const encodedCmd = Buffer.from(psScript, "utf16le").toString("base64");
 		const child = spawn(
 			"powershell.exe",
-			["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psScript],
-			{ shell: true }
+			["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodedCmd],
+			{ shell: false }
 		);
 
 		let stderr = "";

@@ -49,27 +49,37 @@ export async function generateSpeech({
 		}
 	}
 
-	// 2. Default to Free Edge-TTS (high-quality Microsoft neural voice, zero cost)
-	try {
-		const edgeResult = await synthesizeEdgeTTS({
-			text,
-			voice: voice.includes("Neural") ? voice : "en-US-ChristopherNeural",
-			rate,
-			outputPath,
-		});
-		return {
-			success: true,
-			fileName,
-			url: `/temp/${fileName}`,
-			provider: "edge-tts",
-			voice: voice.includes("Neural") ? voice : "en-US-ChristopherNeural",
-			segments: edgeResult.segments || [],
-			srt: edgeResult.srt || "",
-			duration: edgeResult.duration || 0,
-		};
-	} catch (edgeErr) {
-		console.warn("Edge-TTS error, trying System TTS fallback:", edgeErr.message);
+	// 2. Default to Free Edge-TTS (high-quality Microsoft neural voice, zero cost) with retry on transient rate-limit
+	const normalizedText = String(text).normalize("NFC").trim();
+	const effectiveVoice = voice.includes("Neural") ? voice : "en-US-ChristopherNeural";
+	let lastEdgeErr = null;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try {
+			if (attempt > 0) {
+				await new Promise((r) => setTimeout(r, attempt * 1500));
+			}
+			const edgeResult = await synthesizeEdgeTTS({
+				text: normalizedText,
+				voice: effectiveVoice,
+				rate,
+				outputPath,
+			});
+			return {
+				success: true,
+				fileName,
+				url: `/temp/${fileName}`,
+				provider: "edge-tts",
+				voice: effectiveVoice,
+				segments: edgeResult.segments || [],
+				srt: edgeResult.srt || "",
+				duration: edgeResult.duration || 0,
+			};
+		} catch (edgeErr) {
+			lastEdgeErr = edgeErr;
+			console.warn(`Edge-TTS attempt ${attempt + 1} failed:`, edgeErr.message);
+		}
 	}
+	console.warn("Edge-TTS failed after retries, trying System TTS fallback:", lastEdgeErr?.message);
 
 	// 3. Fallback to System TTS (Windows offline)
 	const wavFileName = fileName.replace(".mp3", ".wav");
