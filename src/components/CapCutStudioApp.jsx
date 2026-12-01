@@ -18,8 +18,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [isUploading, setIsUploading] = useState(false);
 
 	// Video Format Type & Aspect Ratio
-	const [videoType, setVideoType] = useState("shorts"); // 'shorts' or 'long'
-	const [aspectRatio, setAspectRatio] = useState("9:16");
+	const [videoType, setVideoType] = useState(category === "long" ? "long" : "shorts"); // 'shorts' or 'long'
+	const [aspectRatio, setAspectRatio] = useState(category === "long" ? "16:9" : "9:16");
 	const [resolution, setResolution] = useState("1080p");
 
 	// Unified Aspect Ratio change handler - preserves ANY selected ratio (9:16, 16:9, 1:1, 4:3, 3:4, 21:9)
@@ -939,7 +939,15 @@ export default function CapCutStudioApp({ category = "main" }) {
 		<div className="h-screen w-screen overflow-hidden bg-[#0e0f12] text-slate-100 flex flex-col font-sans select-none">
 			{/* 1. CapCut Top Navigation Bar */}
 			<CapCutTopNav
-				projectTitle={category === "asmr" ? "ASMR (1)" : category === "magic" ? "Magic (1)" : "1124 (2)"}
+				projectTitle={
+					category === "asmr"
+						? "ASMR (1)"
+						: category === "magic"
+							? "Magic (1)"
+							: category === "long"
+								? "Long Video (1)"
+								: "1124 (2)"
+				}
 				onExport={handleExport}
 				isExporting={isExporting}
 				hasVideo={Boolean(videoFilename)}

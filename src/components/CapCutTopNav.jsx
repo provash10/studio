@@ -44,6 +44,7 @@ export default function CapCutTopNav({
 
 	const menuItems = [
 		{ name: "Main Menu", path: "/", icon: "🎬" },
+		{ name: "Long Video", path: "/long", icon: "🖥️" },
 		{ name: "ASMR", path: "/asmr", icon: "🎧" },
 		{ name: "Magic", path: "/magic", icon: "🪄" },
 		{ name: "GIF Studio (Canvas 2D)", path: "/gif-studio", icon: "✨" },
