@@ -91,10 +91,10 @@ export async function POST(request) {
 
 		// 2. Full-duration text generation
 		const videoDuration = Math.round(Number(duration) || 36);
-		const availableSpeechTime = Math.max(3, videoDuration - 1.5);
-		const wordsPerSec = language === "bn" ? 1.6 : 2.2;
+		const availableSpeechTime = Math.max(3, videoDuration - 0.5);
+		const wordsPerSec = language === "bn" ? 2.15 : 2.65;
 		const targetWords = Math.max(6, Math.round(availableSpeechTime * wordsPerSec));
-		const minWords = Math.max(4, Math.round(availableSpeechTime * (wordsPerSec * 0.85)));
+		const minWords = Math.max(5, Math.round(availableSpeechTime * (wordsPerSec * 0.92)));
 
 		const systemInstruction = `You are a viral YouTube commentary scriptwriter specializing in high-retention narration.
 CRITICAL DURATION RULE: The video is ${videoDuration} seconds long.
@@ -160,9 +160,15 @@ Output ONLY the clean spoken script words. No timestamps, no headers, no quotati
 		let generatedScript = "";
 
 		if (language === "bn") {
-			generatedScript = `ভিডিওর শুরুতেই লক্ষ্য করুন কি অবিশ্বাস্য এক দৃশ্য ফুটে উঠছে! ${topic} প্রথম দেখায় নিতান্তই সাধারণ মনে হলেও কিছুক্ষণের মধ্যেই চরম উত্তেজনা সৃষ্টি হতে চলেছে। দৃশ্যের গতি ক্রমশ বাড়তে থাকে এবং এক অভাবনীয় নাটকীয় মোড় নেয়! চারপাশের তীব্র ঝাঁকুনি আর বিশৃঙ্খলার মাঝে পরিস্থিতি পুরোপুরি নিয়ন্ত্রণের বাইরে চলে যায়। এই নাটকীয় দৃশ্যটি শেষ পর্যন্ত না দেখলে সত্যিই বিশ্বাস করা কঠিন ছিল! নিজের চোখকে বিশ্বাস করানোই যেন অসম্ভব এক ঘটনা!`;
+			generatedScript = `ভিডিওর শুরুতেই লক্ষ্য করুন কি অবিশ্বাস্য এক দৃশ্য ফুটে উঠছে! ${topic} প্রথম দেখায় নিতান্তই সাধারণ মনে হলেও কিছুক্ষণের মধ্যেই চরম উত্তেজনা সৃষ্টি হতে চলেছে। দৃশ্যের গতি ক্রমশ বাড়তে থাকে এবং এক অভাবনীয় নাটকীয় মোড় নেয়! চারপাশের তীব্র ঝাঁকুনি আর বিশৃঙ্খলার মাঝে পরিস্থিতি পুরোপুরি নিয়ন্ত্রণের বাইরে চলে যায়।`;
+			while (generatedScript.split(/\s+/).filter(Boolean).length < targetWords) {
+				generatedScript += " প্রতিটি মুহূর্তেই উত্তেজনা আরও বেড়ে চলেছে এবং শেষ পর্যন্ত অসাধারণ এক চমক অপেক্ষা করছে!";
+			}
 		} else {
-			generatedScript = `Right from the opening seconds, something completely unbelievable is about to happen! At first glance, ${topic} looked like an ordinary moment, but tension quickly starts to build up. Watch closely as the action accelerates and takes an unexpected, dangerous turn. Suddenly, everything spins completely out of control! In a split second, chaos takes over the entire scene in a shocking climax. You truly had to watch until the very last second to believe it!`;
+			generatedScript = `Right from the opening seconds, something completely unbelievable is about to happen! At first glance, ${topic} looked like an ordinary moment, but tension quickly starts to build up. Watch closely as the action accelerates and takes an unexpected, dangerous turn.`;
+			while (generatedScript.split(/\s+/).filter(Boolean).length < targetWords) {
+				generatedScript += " Every passing second brings even more intensity right up until the unforgettable final moment!";
+			}
 		}
 
 		return NextResponse.json({

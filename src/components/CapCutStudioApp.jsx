@@ -330,6 +330,98 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setBatchQueue([]);
 	};
 
+	// Helper: Shift & clamp TTS segments into play window [offsetSec, offsetSec + clipPlayDur] matching FFmpeg tempo
+	const alignClipCaptionSegments = (rawSegs, clipPlayDur, voiceDur, offsetSec = 0) => {
+		if (!Array.isArray(rawSegs) || rawSegs.length === 0) return [];
+		const desiredSpan = Math.max(0.5, clipPlayDur * 0.97);
+		let playedSpeechDur = voiceDur || clipPlayDur;
+		if (voiceDur > desiredSpan) {
+			const tempo = Math.min(1.42, voiceDur / desiredSpan);
+			playedSpeechDur = voiceDur / tempo;
+		} else if (voiceDur > 0 && voiceDur < clipPlayDur * 0.90) {
+			const tempo = Math.max(0.84, voiceDur / desiredSpan);
+			playedSpeechDur = voiceDur / tempo;
+		}
+		const timeScale = voiceDur > 0 ? playedSpeechDur / voiceDur : 1;
+		return rawSegs.map((seg) => {
+			const s = offsetSec + Math.max(0, (Number(seg.start) || 0) * timeScale);
+			const e = Math.min(
+				offsetSec + clipPlayDur - 0.05,
+				Math.max(s + 0.15, offsetSec + (Number(seg.end) || 0.5) * timeScale)
+			);
+			return {
+				...seg,
+				start: Number(s.toFixed(2)),
+				end: Number(e.toFixed(2)),
+			};
+		});
+	};
+
+	// Helper: Synthesize TTS and automatically extend if real audio stops noticeably before video end
+	const ensureFullSpanVoice = async ({ text, targetPlayDur, savedElevenKey, rate }) => {
+		const synthOnce = async (txt) => {
+			const r = await fetch("/api/ai/tts", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					text: txt,
+					provider: voiceProvider,
+					voice: selectedVoice,
+					voiceId: selectedVoice,
+					apiKey: savedElevenKey || undefined,
+					rate: rate ?? voiceRate,
+				}),
+			});
+			return r.json();
+		};
+
+		let finalText = text;
+		let ttsData = await synthOnce(finalText);
+		if (!ttsData?.success || !ttsData.fileName) {
+			return { success: false, text: finalText };
+		}
+
+		const actualDur = Number(ttsData.duration) || 0;
+		if (actualDur > 0 && targetPlayDur >= 4 && actualDur < targetPlayDur * 0.80) {
+			const isBn = selectedVoice.startsWith("bn-");
+			const missingSec = Math.max(2, targetPlayDur * 0.93 - actualDur);
+			const wps = isBn ? 2.1 : 2.6;
+			const neededWords = Math.round(missingSec * wps);
+			const fillers = isBn
+				? [
+					"দৃশ্যটির প্রতিটি মুহূর্তেই যেন বাড়তে থাকে চরম উত্তেজনা ও কৌতূহল।",
+					"দেখুন কীভাবে শেষ মুহূর্ত পর্যন্ত পুরো ঘটনাটি এক অসাধারণ মোড় নেয়।",
+					"শেষ সেকেন্ড পর্যন্ত নজর রাখুন, কারণ সামনেই অপেক্ষা করছে আসল চমক!",
+				]
+				: [
+					"Every single moment keeps building up even more tension and excitement right to the finish.",
+					"Watch closely as the final seconds reveal the most dramatic part of the whole scene!",
+					"Stay tuned until the very last frame to experience the full story unfold.",
+				];
+			let added = 0;
+			let fIdx = 0;
+			while (added < neededWords && fIdx < 10) {
+				const line = fillers[fIdx % fillers.length];
+				finalText = `${finalText} ${line}`.trim();
+				added += line.split(/\s+/).filter(Boolean).length;
+				fIdx++;
+			}
+			const retryData = await synthOnce(finalText);
+			if (retryData?.success && retryData.fileName) {
+				ttsData = retryData;
+			}
+		}
+
+		return {
+			success: true,
+			fileName: ttsData.fileName,
+			duration: Number(ttsData.duration) || targetPlayDur,
+			segments: ttsData.segments || [],
+			srt: ttsData.srt || "",
+			text: finalText,
+		};
+	};
+
 	// Process all videos in the batch queue sequentially
 	const handleProcessBatch = async () => {
 		if (batchQueue.length === 0 || isBatchProcessing) return;
@@ -394,24 +486,20 @@ export default function CapCutStudioApp({ category = "main" }) {
 					}
 
 					try {
-						const ttsRes = await fetch("/api/ai/tts", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								text: bScript,
-								provider: voiceProvider,
-								voice: selectedVoice,
-								voiceId: selectedVoice,
-								rate: 1.0,
-							}),
+						const savedKey = typeof window !== "undefined" ? localStorage.getItem("studio_elevenlabs_key") : "";
+						const ttsOut = await ensureFullSpanVoice({
+							text: bScript,
+							targetPlayDur: bDuration,
+							savedElevenKey: savedKey || undefined,
+							rate: 1.0,
 						});
-						const ttsData = await ttsRes.json();
-						if (ttsData.success && ttsData.fileName) {
-							bVoiceFile = ttsData.fileName;
-							if (ttsData.segments && ttsData.segments.length > 0) {
+						if (ttsOut.success && ttsOut.fileName) {
+							bVoiceFile = ttsOut.fileName;
+							const synced = alignClipCaptionSegments(ttsOut.segments, bDuration, ttsOut.duration, 0);
+							if (synced.length > 0) {
 								bCaptions = {
 									enabled: autoCaption.enabled,
-									segments: ttsData.segments,
+									segments: synced,
 									style: autoCaption.style || "viral_yellow",
 								};
 							}
@@ -669,40 +757,40 @@ export default function CapCutStudioApp({ category = "main" }) {
 			setCurrentScript(script);
 
 			const savedElevenKey = typeof window !== "undefined" ? localStorage.getItem("studio_elevenlabs_key") : "";
-			const ttsRes = await fetch("/api/ai/tts", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					text: script,
-					provider: voiceProvider,
-					voice: selectedVoice,
-					voiceId: selectedVoice,
-					apiKey: savedElevenKey || undefined,
-					rate: voiceRate,
-				}),
+			const activeDurSpan =
+				category === "long" && activeHighlights?.length
+					? activeHighlights.reduce((s, c) => s + Math.max(0, Number(c.end) - Number(c.start)), 0)
+					: (autoTrim40s && trimEnd > trimStart ? trimEnd - trimStart : duration || 36);
+			const targetPlayDur = Math.max(2, activeDurSpan / Math.max(0.5, Number(videoSpeed) || 1.0));
+			const ttsData = await ensureFullSpanVoice({
+				text: script,
+				targetPlayDur,
+				savedElevenKey: savedElevenKey || undefined,
+				rate: voiceRate,
 			});
-			const ttsData = await ttsRes.json();
 			if (ttsData.success && ttsData.fileName) {
+				setCurrentScript(ttsData.text);
 				setVoiceoverFileName(ttsData.fileName);
 				setVoiceoverEnabled(true);
 
-				// Immediately synchronize typewriter auto captions to the generated voice
-				if (ttsData.segments && ttsData.segments.length > 0) {
+				// Immediately synchronize typewriter auto captions to the full video span
+				const syncedSegs = alignClipCaptionSegments(ttsData.segments, targetPlayDur, ttsData.duration, 0);
+				if (syncedSegs.length > 0) {
 					setAutoCaption(prev => ({
 						...prev,
 						enabled: true,
-						segments: ttsData.segments,
+						segments: syncedSegs,
 						srt: ttsData.srt,
 					}));
 				} else {
-					// Fallback to captions endpoint using exact speech duration
+					// Fallback to captions endpoint using exact target play duration
 					try {
 						const capRes = await fetch("/api/ai/captions", {
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
 							body: JSON.stringify({
-								text: script,
-								duration: ttsData.duration || Math.max(3, script.split(/\s+/).length / 2.4),
+								text: ttsData.text,
+								duration: targetPlayDur,
 								style: autoCaption.style || "typewriter_clean",
 								wordsPerSegment: autoCaption.wordsPerSegment || 3,
 							}),
@@ -736,25 +824,6 @@ export default function CapCutStudioApp({ category = "main" }) {
 		} finally {
 			setIsGeneratingVoice(false);
 		}
-	};
-
-	// Helper: Shift & clamp TTS segments into a clip's play window [offsetSec, offsetSec + clipPlayDur]
-	const alignClipCaptionSegments = (rawSegs, clipPlayDur, voiceDur, offsetSec) => {
-		if (!Array.isArray(rawSegs) || rawSegs.length === 0) return [];
-		const actualSpeechDur = voiceDur > clipPlayDur * 0.96 ? clipPlayDur * 0.94 : (voiceDur || clipPlayDur);
-		const timeScale = voiceDur > 0 ? actualSpeechDur / voiceDur : 1;
-		return rawSegs.map((seg) => {
-			const s = offsetSec + Math.max(0, (Number(seg.start) || 0) * timeScale);
-			const e = Math.min(
-				offsetSec + clipPlayDur - 0.05,
-				Math.max(s + 0.15, offsetSec + (Number(seg.end) || 0.5) * timeScale)
-			);
-			return {
-				...seg,
-				start: Number(s.toFixed(2)),
-				end: Number(e.toFixed(2)),
-			};
-		});
 	};
 
 	// Helper: Build base FFmpeg /api/process payload
@@ -905,19 +974,12 @@ export default function CapCutStudioApp({ category = "main" }) {
 					let ttsDur = clipPlayDur;
 					let rawSegs = [];
 					try {
-						const ttsRes = await fetch("/api/ai/tts", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								text: clipText,
-								provider: voiceProvider,
-								voice: selectedVoice,
-								voiceId: selectedVoice,
-								apiKey: savedElevenKey || undefined,
-								rate: voiceRate,
-							}),
+						const ttsData = await ensureFullSpanVoice({
+							text: clipText,
+							targetPlayDur: clipPlayDur,
+							savedElevenKey: savedElevenKey || undefined,
+							rate: voiceRate,
 						});
-						const ttsData = await ttsRes.json();
 						if (ttsData.success && ttsData.fileName) {
 							ttsFile = ttsData.fileName;
 							ttsDur = Number(ttsData.duration) || clipPlayDur;
@@ -1116,39 +1178,41 @@ export default function CapCutStudioApp({ category = "main" }) {
 				currentGeneratedScript = script;
 				setCurrentScript(script);
 
-				setCreatingStatus("2/3 Synthesizing AI voiceover...");
+				setCreatingStatus("2/3 Synthesizing full-duration AI voiceover...");
 				try {
 					const savedElevenKey = typeof window !== "undefined" ? localStorage.getItem("studio_elevenlabs_key") : "";
-					const ttsRes = await fetch("/api/ai/tts", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							text: script,
-							provider: voiceProvider,
-							voice: selectedVoice,
-							voiceId: selectedVoice,
-							apiKey: savedElevenKey || undefined,
-							rate: voiceRate,
-						}),
+					const rawSpan = autoTrim40s && trimEnd > trimStart ? trimEnd - trimStart : duration || 36;
+					const hookSpan = cliffhangerHook.enabled
+						? Math.max(0.5, (Number(cliffhangerHook.end) || 0) - (Number(cliffhangerHook.start) || 0))
+						: 0;
+					const targetPlayDur = Math.max(2, (rawSpan + hookSpan) / Math.max(0.5, Number(videoSpeed) || 1.0));
+
+					const ttsData = await ensureFullSpanVoice({
+						text: script,
+						targetPlayDur,
+						savedElevenKey: savedElevenKey || undefined,
+						rate: voiceRate,
 					});
-					const ttsData = await ttsRes.json();
 					if (ttsData.success && ttsData.fileName) {
 						currentVoice = ttsData.fileName;
 						voiceActive = true;
+						currentGeneratedScript = ttsData.text;
+						setCurrentScript(ttsData.text);
 						setVoiceoverFileName(ttsData.fileName);
 						setVoiceoverEnabled(true);
 
-						if (ttsData.segments && ttsData.segments.length > 0) {
+						const syncedSegs = alignClipCaptionSegments(ttsData.segments, targetPlayDur, ttsData.duration, 0);
+						if (syncedSegs.length > 0) {
 							captionPayload = {
 								...autoCaption,
 								enabled: true,
-								segments: ttsData.segments,
+								segments: syncedSegs,
 								srt: ttsData.srt,
 							};
 							setAutoCaption(captionPayload);
 						}
 					} else {
-						console.error("TTS synthesis returned error:", ttsData.error);
+						console.error("TTS synthesis returned error");
 					}
 				} catch (vErr) {
 					console.error("TTS synthesis note:", vErr);

@@ -138,8 +138,8 @@ export async function extractKeyFrames(
  * Builds dynamic multi-scene script for full video duration if AI is offline
  */
 function buildFullDurationFallbackScript({ duration, language, topic }) {
-	const wordsPerSec = language === "bn" ? 1.6 : 2.2;
-	const availableSec = Math.max(3, (Number(duration) || 30) - 1.5);
+	const wordsPerSec = language === "bn" ? 2.15 : 2.65;
+	const availableSec = Math.max(3, (Number(duration) || 30) - 0.5);
 	const targetWords = Math.max(8, Math.round(availableSec * wordsPerSec));
 	const cleanTopic = topic && !topic.includes("1122") && !topic.includes(".mp4") ? topic : (language === "bn" ? "এই আকর্ষণীয় দৃশ্যটি" : "this compelling scene");
 
@@ -232,13 +232,13 @@ export async function generateScriptWithVideoVision({
 	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
 	const effectiveDuration = Math.round((hookDuration + activeWindow) / speedFactor);
 
-	// Audio-to-video timing calculation:
-	// In Bangla, words are longer (1.6 wps). In English, natural speech is 2.2 wps.
-	const wordsPerSec = language === "bn" ? 1.6 : 2.2;
-	const availableSpeechSec = Math.max(3, effectiveDuration - 1.5);
+	// Audio-to-video timing calculation calibrated to Edge-TTS neural speaking pace:
+	// Bangla averages ~2.15 words/sec; English averages ~2.65 words/sec.
+	const wordsPerSec = language === "bn" ? 2.15 : 2.65;
+	const availableSpeechSec = Math.max(3, effectiveDuration - 0.5);
 	const targetWords = Math.max(6, Math.round(availableSpeechSec * wordsPerSec));
-	const minWords = Math.max(4, Math.round(availableSpeechSec * (wordsPerSec * 0.85)));
-	const maxWords = Math.max(8, Math.round(availableSpeechSec * (wordsPerSec * 1.05)));
+	const minWords = Math.max(5, Math.round(availableSpeechSec * (wordsPerSec * 0.92)));
+	const maxWords = Math.max(8, Math.round(availableSpeechSec * (wordsPerSec * 1.08)));
 
 	const promptText = `You are an expert viral video commentator and narrator watching chronological scene frames extracted from this video.
 
@@ -359,12 +359,23 @@ STRICT FORMAT RULES:
 								console.warn("Continuation request note:", cErr.message);
 							}
 
-							// If still short, append high-retention outro expansion
-							if (words.length < minWords) {
-								const extra = language === "bn"
-									? " এই যাত্রার প্রতিটি দৃশ্যই অসাধারণ সব মুহূর্ত উপহার দিয়েছে। শেষ পর্যন্ত এই অসাধারণ সফরটি দেখার মতো এক চমৎকার অভিজ্ঞতা ছিল!"
-									: " Every single moment of this incredible journey was packed with intrigue. Thank you for watching all the way through to the very end!";
-								text = `${text} ${extra}`.trim();
+							// If still short, pad with varied high-retention narration until reaching targetWords
+							const extraLines = language === "bn"
+								? [
+									"এই দৃশ্যের প্রতিটি মুহূর্তেই যেন বাড়তে থাকে চরম উত্তেজনা ও কৌতূহল।",
+									"দেখুন কীভাবে পুরো পরিস্থিতি দ্রুত বদলে গিয়ে এক দারুণ ক্লাইম্যাক্সের দিকে এগিয়ে যাচ্ছে।",
+									"শেষ সেকেন্ড পর্যন্ত নজর রাখুন, কারণ সামনেই অপেক্ষা করছে আসল চমক!",
+								]
+								: [
+									"Every single second keeps building up even more tension and visual excitement.",
+									"Watch closely as the entire situation shifts rapidly toward an unforgettable climax.",
+									"Stay tuned right up to the final frame because the biggest surprise happens at the very end!",
+								];
+							let extraIdx = 0;
+							while (words.length < minWords && extraIdx < 12) {
+								text = `${text} ${extraLines[extraIdx % extraLines.length]}`.trim();
+								words = text.split(/\s+/).filter(Boolean);
+								extraIdx++;
 							}
 						}
 
@@ -630,7 +641,7 @@ export async function generateConnectedClipScripts({
 	}
 
 	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
-	const wordsPerSec = language === "bn" ? 1.55 : 2.15;
+	const wordsPerSec = language === "bn" ? 2.1 : 2.6;
 	const effectiveKey = apiKey || getGeminiApiKey();
 	const ffmpegBin = getFfmpegBin();
 	const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-clip-frames-"));
@@ -643,10 +654,10 @@ export async function generateConnectedClipScripts({
 			const s = Math.max(0, Number(c.start) || 0);
 			const e = Math.max(s + 1, Number(c.end) || s + 6);
 			const clipPlayDur = (e - s) / speedFactor;
-			const speechWindow = Math.max(1.8, clipPlayDur - 0.65);
-			const targetWords = Math.max(4, Math.round(speechWindow * wordsPerSec));
-			const minWords = Math.max(3, Math.round(targetWords * 0.8));
-			const maxWords = Math.max(5, Math.round(targetWords * 1.1));
+			const speechWindow = Math.max(1.8, clipPlayDur - 0.25);
+			const targetWords = Math.max(5, Math.round(speechWindow * wordsPerSec));
+			const minWords = Math.max(4, Math.round(targetWords * 0.9));
+			const maxWords = Math.max(6, Math.round(targetWords * 1.12));
 
 			clipSpecs.push({
 				index: i,
@@ -763,6 +774,25 @@ Return ONLY a valid JSON array of ${clipSpecs.length} objects with NO markdown f
 									.trim();
 								if (!text) {
 									text = buildSingleClipFallback(spec, idx, clipSpecs.length, language, mode);
+								} else {
+									let wList = text.split(/\s+/).filter(Boolean);
+									const padPool = language === "bn"
+										? [
+											"প্রতিটি মুহূর্তেই দৃশ্যটি আরও আকর্ষণীয় হয়ে উঠছে!",
+											"দেখুন কীভাবে পরের ঘটনাটির দিকে সব এগিয়ে যাচ্ছে।",
+											"শেষ পর্যন্ত প্রতিটি সেকেন্ডই রোমাঞ্চে ভরা!",
+										]
+										: [
+											"Every passing second makes the action even more intense!",
+											"Watch how the momentum builds right into the next moment.",
+											"Don't miss a single second of what happens next!",
+										];
+									let pIdx = 0;
+									while (wList.length < spec.minWords && pIdx < 6) {
+										text = `${text} ${padPool[pIdx % padPool.length]}`.trim();
+										wList = text.split(/\s+/).filter(Boolean);
+										pIdx++;
+									}
 								}
 								return {
 									clipIndex: idx,

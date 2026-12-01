@@ -604,7 +604,28 @@ export async function POST(request) {
 			audioMixLabels.push("[abgm]");
 		}
 
-		// (c) Voiceover Track: Per-Clip Synced Concat OR Single Track
+		// (c) Voiceover Track: Per-Clip Synced Concat OR Single Full-Length Track
+		const buildVoiceSyncFilters = (vDur, spanDur, vVol) => {
+			const chain = [
+				"aformat=sample_rates=44100:channel_layouts=stereo",
+				`volume=${vVol.toFixed(2)}`,
+			];
+			const desiredSpan = Math.max(0.5, spanDur * 0.97);
+			if (vDur > desiredSpan) {
+				const tempo = Math.min(1.42, vDur / desiredSpan);
+				chain.push(`atempo=${tempo.toFixed(3)}`);
+			} else if (vDur > 0 && vDur < spanDur * 0.90) {
+				const tempo = Math.max(0.84, vDur / desiredSpan);
+				chain.push(`atempo=${tempo.toFixed(3)}`);
+			}
+			chain.push(
+				`apad=whole_dur=${spanDur.toFixed(3)}`,
+				`atrim=0:${spanDur.toFixed(3)}`,
+				"asetpts=PTS-STARTPTS"
+			);
+			return chain.join(",");
+		};
+
 		if (perClipVoiceInputs.some(Boolean)) {
 			const vVol = Number.parseFloat(voiceoverVolume) || 1.4;
 			const cvLabels = [];
@@ -628,13 +649,7 @@ export async function POST(request) {
 				const vEntry = perClipVoiceInputs[k];
 				if (vEntry) {
 					const vDur = vEntry.voiceDur || clipPlayDur;
-					const chain = ["aformat=sample_rates=44100:channel_layouts=stereo", `volume=${vVol.toFixed(2)}`];
-					if (vDur > clipPlayDur * 0.96) {
-						const tempo = Math.min(1.45, vDur / Math.max(0.4, clipPlayDur * 0.94));
-						chain.push(`atempo=${tempo.toFixed(3)}`);
-					}
-					chain.push(`apad=whole_dur=${clipPlayDur.toFixed(3)}`, `atrim=0:${clipPlayDur.toFixed(3)}`, "asetpts=PTS-STARTPTS");
-					filters.push(`[${vEntry.inputIdx}:a]${chain.join(",")}[cv${k}]`);
+					filters.push(`[${vEntry.inputIdx}:a]${buildVoiceSyncFilters(vDur, clipPlayDur, vVol)}[cv${k}]`);
 				} else {
 					filters.push(
 						`aevalsrc=0:d=${clipPlayDur.toFixed(3)},aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS[cv${k}]`
@@ -651,11 +666,8 @@ export async function POST(request) {
 			audioMixLabels.unshift("[avoice]");
 		} else if (voiceInputIdx !== -1) {
 			const vVol = Number.parseFloat(voiceoverVolume) || 1.4;
-			const vFilters = [`volume=${vVol.toFixed(2)}`];
-			if (effectiveSpeed !== 1.0) {
-				vFilters.push(`atempo=${effectiveSpeed.toFixed(3)}`);
-			}
-			filters.push(`[${voiceInputIdx}:a]${vFilters.join(",")}[avoice]`);
+			const vDur = voiceDuration || targetDuration;
+			filters.push(`[${voiceInputIdx}:a]${buildVoiceSyncFilters(vDur, targetDuration, vVol)}[avoice]`);
 			// Voice track is placed at the top of audio mix for primary clarity
 			audioMixLabels.unshift("[avoice]");
 		}
