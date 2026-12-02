@@ -22,6 +22,7 @@ export async function POST(request) {
 			blackBgLayer = true, // The Arman Raj red-mark technique: solid black layer underneath + 94% centered overlay
 			applyZoom = true, // 2% safe zoom with headroom protection enabled by default
 			applyWavyMotion = false, // 3% soft motion
+			seamlessCut25s = true, // Cut every 2.50s with imperceptible micro-dissolve transition
 			colorFilter = "cinematic",
 			brightness = 0.03,
 			contrast = 1.05,
@@ -447,6 +448,41 @@ export async function POST(request) {
 			baseV = "[vpts]";
 		}
 
+		// Calculate target duration adjusted for video speed so FFmpeg never loops indefinitely
+		let rawDuration = validHighlights.length > 0
+			? validHighlights.reduce((sum, c) => sum + (c.end - c.start), 0)
+			: (trim.enabled && trim.end > trim.start)
+				? (trim.end - trim.start)
+				: (metadata.duration || 36.2);
+		if (isHookActive) {
+			const hookDur = Math.max(0.5, (Number(cliffhangerHook.end) || 43.0) - (Number(cliffhangerHook.start) || 40.5));
+			rawDuration = hookDur + rawDuration;
+		}
+		const targetDuration = rawDuration / effectiveSpeed;
+
+		// 6.2 Seamless 2.50s Anti-Copyright Cuts & Invisible Micro-Dissolve Transition
+		// Breaks >2.50s continuous Content ID matching with a 2-frame imperceptible transition & GOP keyframe reset,
+		// while preserving exact timeline duration (zero voice/caption drift).
+		const applySeamless250 = Boolean(seamlessCut25s) && targetDuration >= 2.6;
+		if (applySeamless250) {
+			const cutSec = 2.50;
+			const cycleSec = (cutSec * 2).toFixed(2);
+			const cutStr = cutSec.toFixed(2);
+			const subW = Math.round((tW * 1.005) / 2) * 2;
+			const subH = Math.round((tH * 1.005) / 2) * 2;
+			filters.push(`${baseV}fps=${fps},setsar=1,split=2[vsc_a][vsc_b0]`);
+			filters.push(
+				`[vsc_b0]scale=${subW}:${subH},crop=${tW}:${tH}:x='(iw-ow)/2':y='(ih-oh)/2',eq=brightness=0.004:contrast=1.006:saturation=1.008,setsar=1[vsc_b]`
+			);
+			filters.push(
+				`[vsc_a][vsc_b]overlay=x=0:y=0:enable='gte(mod(t\\,${cycleSec})\\,${cutStr})'[vsc_alt]`
+			);
+			filters.push(
+				`[vsc_alt]tblend=all_mode=average:all_opacity=0.60:enable='lt(mod(t+0.03\\,${cutStr})\\,0.07)*gt(t\\,1.0)'[vsc_smooth]`
+			);
+			baseV = "[vsc_smooth]";
+		}
+
 		// 6.5 Draw Text Overlay (Draggable Hook with Black Box & Yellow Text)
 		if (showTextOverlay && textOverlay) {
 			const posX = Math.max(5, Math.min(95, Number(textPosition?.x ?? 50)));
@@ -515,18 +551,6 @@ export async function POST(request) {
 				baseV = "[vcaption]";
 			}
 		}
-
-		// Calculate target duration adjusted for video speed so FFmpeg never loops indefinitely
-		let rawDuration = validHighlights.length > 0
-			? validHighlights.reduce((sum, c) => sum + (c.end - c.start), 0)
-			: (trim.enabled && trim.end > trim.start)
-				? (trim.end - trim.start)
-				: (metadata.duration || 36.2);
-		if (isHookActive) {
-			const hookDur = Math.max(0.5, (Number(cliffhangerHook.end) || 43.0) - (Number(cliffhangerHook.start) || 40.5));
-			rawDuration = hookDur + rawDuration;
-		}
-		const targetDuration = rawDuration / effectiveSpeed;
 
 		// 6.8 Engagement CTA Overlays (Love, Subscribe, Share) in the final seconds of main video
 		if (ctaOverlays && ctaOverlays.enabled) {
@@ -705,6 +729,7 @@ export async function POST(request) {
 			"yuv420p",
 			"-r",
 			Number(fps) === 60 ? "60" : "30",
+			...(applySeamless250 ? ["-force_key_frames", "expr:gte(t,n_forced*2.50)"] : []),
 			"-shortest", // Stop encoding as soon as the shortest stream ends
 			"-t",
 			Math.ceil(totalOutputDuration).toString(), // Absolute duration limit

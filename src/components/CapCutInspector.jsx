@@ -96,6 +96,8 @@ export default function CapCutInspector({
 	setVideoScale,
 	overlayChroma = true,
 	setOverlayChroma,
+	seamlessCut25s = true,
+	setSeamlessCut25s,
 	currentScript = "",
 	setCurrentScript,
 	onRegenerateScript,
@@ -816,6 +818,23 @@ export default function CapCutInspector({
 									type="checkbox"
 									checked={Boolean(applyZoom)}
 									onChange={(e) => setApplyZoom && setApplyZoom(e.target.checked)}
+									className="w-4 h-4 accent-[#00e5ff] cursor-pointer"
+								/>
+							</label>
+
+							{/* 2.5 Seamless 2.50s Cuts & Invisible Transition */}
+							<label className="flex items-center justify-between bg-[#191c24] p-2 rounded-lg border border-[#252834] cursor-pointer hover:border-slate-600 transition-colors">
+								<div className="flex items-center gap-2">
+									<Scissors className="w-4 h-4 text-[#00e5ff]" />
+									<div className="flex flex-col">
+										<span className="text-[11px] font-semibold text-slate-200">Seamless 2.50s Cuts</span>
+										<span className="text-[9px] text-slate-400">প্রতি ২.৫০ সেকেন্ডে অদৃশ্য কাট ও স্মুথ ট্রানজিশন</span>
+									</div>
+								</div>
+								<input
+									type="checkbox"
+									checked={Boolean(seamlessCut25s)}
+									onChange={(e) => setSeamlessCut25s && setSeamlessCut25s(e.target.checked)}
 									className="w-4 h-4 accent-[#00e5ff] cursor-pointer"
 								/>
 							</label>

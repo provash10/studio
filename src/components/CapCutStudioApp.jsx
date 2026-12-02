@@ -66,6 +66,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	// Right Editing Checklist States
 	const [mirror, setMirror] = useState(category === "magic" ? false : true);
 	const [applyZoom, setApplyZoom] = useState(category === "magic" ? false : true);
+	const [seamlessCut25s, setSeamlessCut25s] = useState(category === "magic" ? false : true);
 	const [colorFilter, setColorFilter] = useState(category === "magic" ? "none" : "cinematic");
 	const [brightness, setBrightness] = useState(category === "magic" ? 0.0 : 0.03);
 	const [contrast, setContrast] = useState(category === "magic" ? 1.0 : 1.05);
@@ -140,6 +141,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 			setOverlayChroma(true);
 			setMirror(true);
 			setApplyZoom(true);
+			setSeamlessCut25s(true);
 			setColorFilter("cinematic");
 			setBrightness(0.03);
 			setContrast(1.05);
@@ -577,6 +579,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						blackBgLayer: isMagic ? false : blackBgLayer,
 						videoScale: isMagic ? 100 : videoScale,
 						applyZoom: isMagic ? false : applyZoom,
+						seamlessCut25s: isMagic ? false : (editMode === "auto" ? true : Boolean(seamlessCut25s)),
 						colorFilter: isMagic ? "none" : colorFilter,
 						brightness: isMagic ? 0.0 : brightness,
 						contrast: isMagic ? 1.0 : contrast,
@@ -929,6 +932,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		blackBgLayer: isMagic ? false : blackBgLayer,
 		videoScale: isMagic ? 100 : videoScale,
 		applyZoom: isMagic ? false : applyZoom,
+		seamlessCut25s: isMagic ? false : editMode === "auto" ? true : Boolean(seamlessCut25s),
 		colorFilter: isMagic ? "none" : colorFilter,
 		brightness: isMagic ? 0.0 : brightness,
 		contrast: isMagic ? 1.0 : contrast,
@@ -1372,6 +1376,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 					blackBgLayer: isMagic ? false : blackBgLayer,
 					videoScale: isMagic ? 100 : videoScale,
 					applyZoom: isMagic ? false : applyZoom,
+		seamlessCut25s: isMagic ? false : editMode === "auto" ? true : Boolean(seamlessCut25s),
 					colorFilter: isMagic ? "none" : colorFilter,
 					brightness: isMagic ? 0.0 : brightness,
 					contrast: isMagic ? 1.0 : contrast,
@@ -1595,6 +1600,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						// Effects & Transitions
 						applyZoom={applyZoom}
 						setApplyZoom={setApplyZoom}
+						seamlessCut25s={seamlessCut25s}
+						setSeamlessCut25s={setSeamlessCut25s}
 						mirror={mirror}
 						setMirror={setMirror}
 						activeTransition={activeTransition}
@@ -1676,6 +1683,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						setMirror={setMirror}
 						applyZoom={applyZoom}
 						setApplyZoom={setApplyZoom}
+						seamlessCut25s={seamlessCut25s}
+						setSeamlessCut25s={setSeamlessCut25s}
 						colorFilter={colorFilter}
 						setColorFilter={setColorFilter}
 						brightness={brightness}
