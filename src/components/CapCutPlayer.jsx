@@ -836,13 +836,7 @@ export default function CapCutPlayer({
 									boxShadow: "0 0 0 9999px rgba(8, 10, 14, 0.78)",
 								}}
 								className="absolute inset-0 z-[18] pointer-events-none border-2 border-white/80"
-							>
-								{(isHoveringCanvas || isPanningVideo || isResizingVideo || isFramingModified) && (
-									<div className="absolute top-1.5 left-1.5 bg-black/80 border border-white/30 text-white/90 px-1.5 py-0.5 rounded text-[8.5px] font-semibold whitespace-nowrap shadow">
-										✂️ ফ্রেমের ভেতরটাই ফাইনাল ভিডিও
-									</div>
-								)}
-							</div>
+							/>
 						)}
 
 						{/* Center Snap Crosshair Guides while Panning */}
