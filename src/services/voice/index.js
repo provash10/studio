@@ -3,6 +3,47 @@ import fs from "fs";
 import { synthesizeEdgeTTS } from "./edgeTTS.js";
 import { synthesizeElevenLabs } from "./elevenLabs.js";
 import { synthesizeSystemTTS } from "./systemTTS.js";
+import { probeVideo, runFFmpeg } from "../../lib/ffmpeg.js";
+import { generateAutoCaptions, convertSegmentsToSRT } from "../ai/captionService.js";
+
+function splitLongTextForEdge(text, maxChars = 1100) {
+	const raw = String(text || "").trim();
+	if (raw.length <= maxChars) return [raw];
+	const sentences = raw.match(/[^।.!?\n]+[।.!?\n]*/g) || [raw];
+	const chunks = [];
+	let current = "";
+	for (const sent of sentences) {
+		const piece = sent.trim();
+		if (!piece) continue;
+		if (current && (current.length + 1 + piece.length) > maxChars) {
+			chunks.push(current.trim());
+			current = piece;
+		} else {
+			current = current ? `${current} ${piece}` : piece;
+		}
+	}
+	if (current.trim()) chunks.push(current.trim());
+	// Hard-split any single oversized sentence without punctuation
+	const finalChunks = [];
+	for (const ch of chunks) {
+		if (ch.length <= maxChars) {
+			finalChunks.push(ch);
+		} else {
+			const words = ch.split(/\s+/);
+			let buf = "";
+			for (const w of words) {
+				if (buf && (buf.length + 1 + w.length) > maxChars) {
+					finalChunks.push(buf);
+					buf = w;
+				} else {
+					buf = buf ? `${buf} ${w}` : w;
+				}
+			}
+			if (buf) finalChunks.push(buf);
+		}
+	}
+	return finalChunks.length > 0 ? finalChunks : [raw];
+}
 
 const voicesCatalog = JSON.parse(
 	fs.readFileSync(new URL("./voices.json", import.meta.url), "utf-8")
@@ -50,23 +91,37 @@ export async function generateSpeech({
 		}
 	}
 
-	// 2. Default to Free Edge-TTS (high-quality Microsoft neural voice, zero cost) with retry on transient rate-limit
+	// 2. Default to Free Edge-TTS (high-quality Microsoft neural voice, zero cost) with chunking & retry
 	const normalizedText = String(text).normalize("NFC").trim();
 	const rawVoice = String(voice || "");
 	const effectiveVoice = rawVoice.includes("Neural") ? rawVoice : "en-US-ChristopherNeural";
-	let lastEdgeErr = null;
-	for (let attempt = 0; attempt < 3; attempt++) {
-		try {
-			if (attempt > 0) {
-				await new Promise((r) => setTimeout(r, attempt * 1500));
+	const textChunks = splitLongTextForEdge(normalizedText, 1100);
+
+	const synthesizeEdgeWithRetry = async (chunkText, chunkOutPath) => {
+		let lastErr = null;
+		for (let attempt = 0; attempt < 3; attempt++) {
+			try {
+				if (attempt > 0) {
+					await new Promise((r) => setTimeout(r, attempt * 1500));
+				}
+				return await synthesizeEdgeTTS({
+					text: chunkText,
+					voice: effectiveVoice,
+					rate,
+					pitch,
+					outputPath: chunkOutPath,
+				});
+			} catch (err) {
+				lastErr = err;
+				console.warn(`Edge-TTS attempt ${attempt + 1} failed:`, err.message);
 			}
-			const edgeResult = await synthesizeEdgeTTS({
-				text: normalizedText,
-				voice: effectiveVoice,
-				rate,
-				pitch,
-				outputPath,
-			});
+		}
+		throw lastErr || new Error("Edge-TTS failed");
+	};
+
+	try {
+		if (textChunks.length === 1) {
+			const edgeResult = await synthesizeEdgeWithRetry(textChunks[0], outputPath);
 			return {
 				success: true,
 				fileName,
@@ -77,12 +132,86 @@ export async function generateSpeech({
 				srt: edgeResult.srt || "",
 				duration: edgeResult.duration || 0,
 			};
-		} catch (edgeErr) {
-			lastEdgeErr = edgeErr;
-			console.warn(`Edge-TTS attempt ${attempt + 1} failed:`, edgeErr.message);
 		}
+
+		// Long-script mode (>1100 chars): synthesize chunk-by-chunk cleanly and concat with FFmpeg
+		const chunkFiles = [];
+		const chunkInfos = [];
+		try {
+			for (let cIdx = 0; cIdx < textChunks.length; cIdx++) {
+				if (cIdx > 0) await new Promise((r) => setTimeout(r, 250));
+				const cFile = path.join(
+					outputDir,
+					`part_${Date.now()}_${cIdx}_${Math.random().toString(36).substring(2, 6)}.mp3`
+				);
+				const cRes = await synthesizeEdgeWithRetry(textChunks[cIdx], cFile);
+				chunkFiles.push(cFile, cFile.replace(/\.[^.]+$/, ".vtt"));
+				let cDur = Number(cRes.duration) || 0;
+				try {
+					const probed = await probeVideo(cFile);
+					if (probed.duration > 0) cDur = probed.duration;
+				} catch {}
+				chunkInfos.push({
+					filePath: cFile,
+					text: textChunks[cIdx],
+					duration: cDur || Math.max(1.5, textChunks[cIdx].split(/\s+/).length / 2.3),
+					segments: cRes.segments || [],
+				});
+			}
+
+			const ffArgs = [];
+			const filterParts = [];
+			const concatLabels = [];
+			for (let i = 0; i < chunkInfos.length; i++) {
+				ffArgs.push("-i", chunkInfos[i].filePath);
+				filterParts.push(`[${i}:a]aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS[ca${i}]`);
+				concatLabels.push(`[ca${i}]`);
+			}
+			filterParts.push(`${concatLabels.join("")}concat=n=${concatLabels.length}:v=0:a=1[cout]`);
+			ffArgs.push("-filter_complex", filterParts.join(";"), "-map", "[cout]", "-c:a", "libmp3lame", "-b:a", "192k", "-y", outputPath);
+			await runFFmpeg(ffArgs);
+
+			let mergedDuration = 0;
+			try {
+				const finalMeta = await probeVideo(outputPath);
+				mergedDuration = finalMeta.duration || 0;
+			} catch {}
+
+			const mergedSegments = [];
+			let cursor = 0;
+			for (const info of chunkInfos) {
+				const segs = info.segments.length > 0
+					? info.segments
+					: generateAutoCaptions({ text: info.text, duration: info.duration, wordsPerSegment: 3 });
+				for (const seg of segs) {
+					mergedSegments.push({
+						...seg,
+						start: Number((cursor + (Number(seg.start) || 0)).toFixed(2)),
+						end: Number((cursor + (Number(seg.end) || 0.4)).toFixed(2)),
+					});
+				}
+				cursor += info.duration;
+			}
+			if (mergedDuration <= 0) mergedDuration = cursor;
+
+			return {
+				success: true,
+				fileName,
+				url: `/temp/${fileName}`,
+				provider: "edge-tts",
+				voice: effectiveVoice,
+				segments: mergedSegments,
+				srt: convertSegmentsToSRT(mergedSegments),
+				duration: mergedDuration,
+			};
+		} finally {
+			for (const tmp of chunkFiles) {
+				await fs.promises.unlink(tmp).catch(() => {});
+			}
+		}
+	} catch (edgeErr) {
+		console.warn("Edge-TTS failed after retries, trying System TTS fallback:", edgeErr?.message);
 	}
-	console.warn("Edge-TTS failed after retries, trying System TTS fallback:", lastEdgeErr?.message);
 
 	// 3. Fallback to System TTS (Windows offline)
 	const wavFileName = fileName.replace(".mp3", ".wav");

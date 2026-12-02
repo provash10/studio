@@ -152,6 +152,23 @@ export async function POST(request) {
 					.filter((c) => c.end > c.start + 0.5)
 			: [];
 
+		// Avoid pointless multi-hundred-megapixel upscaling on >3min 720p/SD long videos
+		const estRawSpan = validHighlights.length > 0
+			? validHighlights.reduce((sum, c) => sum + (c.end - c.start), 0)
+			: (trim.enabled && trim.end > trim.start)
+				? (trim.end - trim.start)
+				: (metadata.duration || 36);
+		if (
+			aspectRatio === "16:9" &&
+			resolution !== "4K" &&
+			estRawSpan > 180 &&
+			metadata.width <= 1280 &&
+			metadata.height <= 720
+		) {
+			tW = 1280;
+			tH = 720;
+		}
+
 		const ffmpegArgs = [];
 		let currentInputIndex = 0;
 		const isHookActive = Boolean(cliffhangerHook && cliffhangerHook.enabled);
@@ -724,7 +741,7 @@ export async function POST(request) {
 			"-c:v",
 			"libx264",
 			"-preset",
-			"veryfast",
+			totalOutputDuration > 120 ? "superfast" : "veryfast",
 			"-crf",
 			"23",
 			"-pix_fmt",
