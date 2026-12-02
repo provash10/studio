@@ -18,6 +18,7 @@ export async function generateSpeech({
 	voice = "en-US-ChristopherNeural",
 	apiKey,
 	rate = 1.0,
+	pitch = "+0Hz",
 	outputDir = path.join(process.cwd(), "public", "temp"),
 }) {
 	if (!fs.existsSync(outputDir)) {
@@ -51,7 +52,8 @@ export async function generateSpeech({
 
 	// 2. Default to Free Edge-TTS (high-quality Microsoft neural voice, zero cost) with retry on transient rate-limit
 	const normalizedText = String(text).normalize("NFC").trim();
-	const effectiveVoice = voice.includes("Neural") ? voice : "en-US-ChristopherNeural";
+	const rawVoice = String(voice || "");
+	const effectiveVoice = rawVoice.includes("Neural") ? rawVoice : "en-US-ChristopherNeural";
 	let lastEdgeErr = null;
 	for (let attempt = 0; attempt < 3; attempt++) {
 		try {
@@ -62,6 +64,7 @@ export async function generateSpeech({
 				text: normalizedText,
 				voice: effectiveVoice,
 				rate,
+				pitch,
 				outputPath,
 			});
 			return {

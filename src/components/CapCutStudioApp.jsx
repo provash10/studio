@@ -112,6 +112,9 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [syncVoiceSpeed, setSyncVoiceSpeed] = useState(true);
 	const [creatingStatus, setCreatingStatus] = useState("");
 	const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
+	// Auto Clipper Narration Mode: 'dialogue' (Multi-Character) | 'narrator' (Single Storyteller)
+	const [autoClipVoiceMode, setAutoClipVoiceMode] = useState("dialogue");
+	const [detectedCharacters, setDetectedCharacters] = useState([]);
 
 	// Mode Switcher: 'auto' (1-click all safeguards) vs 'manual' (show all sliders & controls)
 	const [editMode, setEditMode] = useState("auto");
@@ -183,17 +186,21 @@ export default function CapCutStudioApp({ category = "main" }) {
 			category === "long"
 				? highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 0.5)
 				: null;
+		const isPerClipAuto = category === "long" && activeHighlights && activeHighlights.length > 0;
 		try {
 			const sRes = await fetch("/api/ai/script", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
+					perClip: isPerClipAuto,
+					voiceMode: category === "long" ? autoClipVoiceMode : "narrator",
+					narratorVoice: selectedVoice,
 					prompt: videoTitle || "Dramatic viral commentary of this scene",
 					language: selectedVoice.startsWith("bn-") ? "bn" : "en",
 					provider: "auto",
 					videoTitle,
 					videoFilename,
-					videoType,
+					videoType: category === "long" ? (aspectRatio === "9:16" ? "shorts" : "long") : videoType,
 					duration: duration || 36,
 					videoSpeed,
 					trimStart: autoTrim40s ? trimStart : 0,
@@ -205,6 +212,17 @@ export default function CapCutStudioApp({ category = "main" }) {
 			const sData = await sRes.json();
 			if (sData.success && sData.script) {
 				setCurrentScript(sData.script);
+				if (Array.isArray(sData.characters)) {
+					setDetectedCharacters(sData.characters);
+				}
+				if (Array.isArray(sData.scripts)) {
+					setHighlightClips((prev) =>
+						prev.map((c) => {
+							const matched = sData.scripts.find((sc) => sc.id === c.id) || null;
+							return matched ? { ...c, lines: matched.lines || [], script: matched.script } : c;
+						})
+					);
+				}
 			}
 		} catch (e) {
 			console.warn("Regenerate script error:", e);
@@ -287,6 +305,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 			if (data.success && Array.isArray(data.clips)) {
 				setHighlightClips(data.clips);
 				setHighlightDetectSource(data.source || "");
+				setDetectedCharacters([]);
 				// Clear previous generated voice/script so next Create Video matches new highlights
 				setCurrentScript("");
 				setVoiceoverFileName(null);
@@ -357,58 +376,93 @@ export default function CapCutStudioApp({ category = "main" }) {
 		});
 	};
 
-	// Helper: Synthesize TTS and automatically extend if real audio stops noticeably before video end
-	const ensureFullSpanVoice = async ({ text, targetPlayDur, savedElevenKey, rate }) => {
-		const synthOnce = async (txt) => {
+	// Helper: Synthesize TTS (single narrator OR multi-character lines) and extend if shorter than targetPlayDur
+	const ensureFullSpanVoice = async ({ text, lines = null, targetPlayDur, savedElevenKey, rate }) => {
+		const isDialogue = Array.isArray(lines) && lines.length > 0;
+		const isBn = selectedVoice.startsWith("bn-");
+		const synthOnce = async ({ txt, dialogueLines }) => {
+			const payload =
+				Array.isArray(dialogueLines) && dialogueLines.length > 0
+					? {
+						lines: dialogueLines,
+						language: isBn ? "bn" : "en",
+						provider: voiceProvider,
+						voice: selectedVoice,
+						voiceId: selectedVoice,
+						apiKey: savedElevenKey || undefined,
+						rate: rate ?? voiceRate,
+					}
+					: {
+						text: txt,
+						provider: voiceProvider,
+						voice: selectedVoice,
+						voiceId: selectedVoice,
+						apiKey: savedElevenKey || undefined,
+						rate: rate ?? voiceRate,
+					};
 			const r = await fetch("/api/ai/tts", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					text: txt,
-					provider: voiceProvider,
-					voice: selectedVoice,
-					voiceId: selectedVoice,
-					apiKey: savedElevenKey || undefined,
-					rate: rate ?? voiceRate,
-				}),
+				body: JSON.stringify(payload),
 			});
 			return r.json();
 		};
 
+		let workingLines = isDialogue ? lines.map((l) => ({ ...l })) : null;
 		let finalText = text;
-		let ttsData = await synthOnce(finalText);
+		let ttsData = await synthOnce({ txt: finalText, dialogueLines: workingLines });
 		if (!ttsData?.success || !ttsData.fileName) {
 			return { success: false, text: finalText };
 		}
 
 		const actualDur = Number(ttsData.duration) || 0;
 		if (actualDur > 0 && targetPlayDur >= 4 && actualDur < targetPlayDur * 0.80) {
-			const isBn = selectedVoice.startsWith("bn-");
 			const missingSec = Math.max(2, targetPlayDur * 0.93 - actualDur);
 			const wps = isBn ? 2.1 : 2.6;
 			const neededWords = Math.round(missingSec * wps);
-			const fillers = isBn
-				? [
-					"দৃশ্যটির প্রতিটি মুহূর্তেই যেন বাড়তে থাকে চরম উত্তেজনা ও কৌতূহল।",
-					"দেখুন কীভাবে শেষ মুহূর্ত পর্যন্ত পুরো ঘটনাটি এক অসাধারণ মোড় নেয়।",
-					"শেষ সেকেন্ড পর্যন্ত নজর রাখুন, কারণ সামনেই অপেক্ষা করছে আসল চমক!",
-				]
-				: [
-					"Every single moment keeps building up even more tension and excitement right to the finish.",
-					"Watch closely as the final seconds reveal the most dramatic part of the whole scene!",
-					"Stay tuned until the very last frame to experience the full story unfold.",
-				];
+			const fillers = isDialogue
+				? isBn
+					? [
+						"তুমি ঠিকই বলেছো, এখনই আসল ঘটনাটি ঘটতে যাচ্ছে!",
+						"একটু লক্ষ্য করো, প্রতিটি মুহূর্তেই দৃশ্যটা আরও রোমাঞ্চকর হচ্ছে!",
+					]
+					: [
+						"You're totally right, look what's happening right in this moment!",
+						"Hold on and watch closely—the scene gets even more intense right here!",
+					]
+				: isBn
+					? [
+						"দৃশ্যটির প্রতিটি মুহূর্তেই যেন বাড়তে থাকে চরম উত্তেজনা ও কৌতূহল।",
+						"দেখুন কীভাবে শেষ মুহূর্ত পর্যন্ত পুরো ঘটনাটি এক অসাধারণ মোড় নেয়।",
+						"শেষ সেকেন্ড পর্যন্ত নজর রাখুন, কারণ সামনেই অপেক্ষা করছে আসল চমক!",
+					]
+					: [
+						"Every single moment keeps building up even more tension and excitement right to the finish.",
+						"Watch closely as the final seconds reveal the most dramatic part of the whole scene!",
+						"Stay tuned until the very last frame to experience the full story unfold.",
+					];
 			let added = 0;
 			let fIdx = 0;
-			while (added < neededWords && fIdx < 10) {
+			while (added < neededWords && fIdx < 8) {
 				const line = fillers[fIdx % fillers.length];
-				finalText = `${finalText} ${line}`.trim();
+				if (isDialogue && workingLines.length > 0) {
+					const lastIdx = workingLines.length - 1;
+					workingLines[lastIdx] = {
+						...workingLines[lastIdx],
+						text: `${workingLines[lastIdx].text} ${line}`.trim(),
+					};
+				} else {
+					finalText = `${finalText} ${line}`.trim();
+				}
 				added += line.split(/\s+/).filter(Boolean).length;
 				fIdx++;
 			}
-			const retryData = await synthOnce(finalText);
+			const retryData = await synthOnce({ txt: finalText, dialogueLines: workingLines });
 			if (retryData?.success && retryData.fileName) {
 				ttsData = retryData;
+				if (isDialogue && retryData.text) {
+					finalText = retryData.text;
+				}
 			}
 		}
 
@@ -638,6 +692,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 				if (category === "long") {
 					setHighlightClips([]);
 					setHighlightDetectSource("");
+					setDetectedCharacters([]);
 					handleDetectHighlights(data.filename, aspectRatio === "9:16" ? "short" : "long", file.name);
 				} else if (category !== "magic") {
 					handleGenerateAutoCaptions(data.filename, videoDur);
@@ -678,6 +733,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setCliffhangerHook({ enabled: false, start: 0, end: 0, text: "WAIT FOR IT... 🔥" });
 		setHighlightClips([]);
 		setHighlightDetectSource("");
+		setDetectedCharacters([]);
 		setShortResults([]);
 		setCurrentTime(0);
 		setSeekTime(null);
@@ -706,6 +762,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		if (category === "long") {
 			setHighlightClips([]);
 			setHighlightDetectSource("");
+			setDetectedCharacters([]);
 			setShortResults([]);
 			handleDetectHighlights("sample_crash.mp4", aspectRatio === "9:16" ? "short" : "long", "Rustic wooden... (Sample)");
 		}
@@ -726,17 +783,22 @@ export default function CapCutStudioApp({ category = "main" }) {
 				: null;
 
 		try {
+			const isPerClipAuto = category === "long" && activeHighlights && activeHighlights.length > 0;
 			let script = "";
+			let dialogueLines = null;
 			const scriptRes = await fetch("/api/ai/script", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
+					perClip: isPerClipAuto,
+					voiceMode: category === "long" ? autoClipVoiceMode : "narrator",
+					narratorVoice: selectedVoice,
 					prompt: videoTitle || (selectedVoice.startsWith("bn-") ? "ভিডিওটির ড্রামাটিক ক্লাইম্যাক্স ও ধারাভাষ্য" : "Dramatic viral commentary of this scene"),
 					language: selectedVoice.startsWith("bn-") ? "bn" : "en",
 					provider: "auto",
 					videoTitle,
 					videoFilename,
-					videoType,
+					videoType: category === "long" ? (aspectRatio === "9:16" ? "shorts" : "long") : videoType,
 					duration: duration || 36,
 					videoSpeed,
 					trimStart: autoTrim40s ? trimStart : 0,
@@ -747,6 +809,21 @@ export default function CapCutStudioApp({ category = "main" }) {
 			});
 			const scriptData = await scriptRes.json();
 			script = scriptData.script || "";
+			if (Array.isArray(scriptData.characters)) {
+				setDetectedCharacters(scriptData.characters);
+			}
+			if (Array.isArray(scriptData.scripts)) {
+				setHighlightClips((prev) =>
+					prev.map((c) => {
+						const matched = scriptData.scripts.find((sc) => sc.id === c.id) || null;
+						return matched ? { ...c, lines: matched.lines || [], script: matched.script } : c;
+					})
+				);
+				if (autoClipVoiceMode === "dialogue") {
+					const merged = scriptData.scripts.flatMap((sc) => (Array.isArray(sc.lines) ? sc.lines : []));
+					if (merged.length > 0) dialogueLines = merged;
+				}
+			}
 
 			if (!script) {
 				script = selectedVoice.startsWith("bn-")
@@ -764,6 +841,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 			const targetPlayDur = Math.max(2, activeDurSpan / Math.max(0.5, Number(videoSpeed) || 1.0));
 			const ttsData = await ensureFullSpanVoice({
 				text: script,
+				lines: dialogueLines,
 				targetPlayDur,
 				savedElevenKey: savedElevenKey || undefined,
 				rate: voiceRate,
@@ -922,8 +1000,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 
 				setCreatingStatus(
 					isShortBatchMode
-						? `1/3 Writing standalone Short scripts for ${activeHighlights.length} clips...`
-						: `1/3 Writing connected per-clip scripts for ${activeHighlights.length} parts...`
+						? `1/3 ${autoClipVoiceMode === "dialogue" ? "Detecting speaking characters & writing Short dialogues" : "Writing standalone Short scripts"} for ${activeHighlights.length} clips...`
+						: `1/3 ${autoClipVoiceMode === "dialogue" ? "Detecting speaking characters & writing connected dialogues" : "Writing connected per-clip scripts"} for ${activeHighlights.length} parts...`
 				);
 
 				let perClipScripts = [];
@@ -933,6 +1011,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({
 							perClip: true,
+							voiceMode: autoClipVoiceMode,
+							narratorVoice: selectedVoice,
 							prompt: videoTitle || "Dramatic scene",
 							language: selectedVoice.startsWith("bn-") ? "bn" : "en",
 							provider: "auto",
@@ -946,15 +1026,28 @@ export default function CapCutStudioApp({ category = "main" }) {
 					const scriptData = await scriptRes.json();
 					if (scriptData.success && Array.isArray(scriptData.scripts)) {
 						perClipScripts = scriptData.scripts;
+						if (Array.isArray(scriptData.characters)) {
+							setDetectedCharacters(scriptData.characters);
+						}
+						// Persist detected character lines onto highlight clips for UI inspection
+						setHighlightClips((prev) =>
+							prev.map((c) => {
+								const matched = scriptData.scripts.find((sc) => sc.id === c.id) || null;
+								return matched ? { ...c, lines: matched.lines || [], script: matched.script } : c;
+							})
+						);
 					}
 				} catch (sErr) {
 					console.warn("Per-clip script error:", sErr);
 				}
 
-				const fullCombinedScript = perClipScripts.map((s) => s.script).join(" ");
+				const fullCombinedScript = perClipScripts
+					.map((s) => (s.script || "").trim())
+					.filter(Boolean)
+					.join(autoClipVoiceMode === "dialogue" ? "\n\n" : " ");
 				if (fullCombinedScript) setCurrentScript(fullCombinedScript);
 
-				// Synthesize TTS voiceover individually for each clip
+				// Synthesize TTS voiceover individually for each clip (supporting multi-character lines)
 				const clipsWithVoices = [];
 				let cumulativeOffset = 0;
 				const combinedCaptions = [];
@@ -962,13 +1055,21 @@ export default function CapCutStudioApp({ category = "main" }) {
 				for (let i = 0; i < activeHighlights.length; i++) {
 					const clip = activeHighlights[i];
 					const clipPlayDur = Math.max(1.0, (Number(clip.end) - Number(clip.start)) / speedFactor);
+					const clipLines =
+						autoClipVoiceMode === "dialogue" && Array.isArray(perClipScripts[i]?.lines) && perClipScripts[i].lines.length > 0
+							? perClipScripts[i].lines
+							: null;
 					const clipText =
 						perClipScripts[i]?.script ||
 						(selectedVoice.startsWith("bn-")
 							? "দেখুন এই মুহূর্তে কী অসাধারণ এক দৃশ্য ঘটে যাচ্ছে!"
 							: "Watch closely what happens right here in this incredible moment!");
 
-					setCreatingStatus(`2/3 Creating voiceover ${i + 1}/${activeHighlights.length}...`);
+					setCreatingStatus(
+						clipLines
+							? `2/3 Creating multi-character voiceover ${i + 1}/${activeHighlights.length}...`
+							: `2/3 Creating voiceover ${i + 1}/${activeHighlights.length}...`
+					);
 
 					let ttsFile = null;
 					let ttsDur = clipPlayDur;
@@ -976,6 +1077,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 					try {
 						const ttsData = await ensureFullSpanVoice({
 							text: clipText,
+							lines: clipLines,
 							targetPlayDur: clipPlayDur,
 							savedElevenKey: savedElevenKey || undefined,
 							rate: voiceRate,
@@ -1648,6 +1750,9 @@ export default function CapCutStudioApp({ category = "main" }) {
 						isDetectingHighlights={isDetectingHighlights}
 						highlightDetectSource={highlightDetectSource}
 						onDetectHighlights={handleDetectHighlights}
+						autoClipVoiceMode={autoClipVoiceMode}
+						setAutoClipVoiceMode={setAutoClipVoiceMode}
+						detectedCharacters={detectedCharacters}
 						shortResults={shortResults}
 						onSelectShort={(item) => {
 							setProcessedVideoUrl(item.url);

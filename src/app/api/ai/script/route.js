@@ -25,6 +25,8 @@ export async function POST(request) {
 			cliffhangerHook = null,
 			highlightClips = null,
 			perClip = false,
+			voiceMode = "narrator",
+			narratorVoice = "",
 		} = await request.json();
 
 		// Auto-detect Gemini API Key if none was passed
@@ -42,12 +44,19 @@ export async function POST(request) {
 					videoTitle,
 					videoSpeed: Number(videoSpeed) || 1.0,
 					mode: videoType === "shorts" ? "short" : "long",
+					voiceMode,
+					narratorVoice,
 				});
 				if (perClipRes.success && Array.isArray(perClipRes.scripts)) {
-					const combinedScript = perClipRes.scripts.map((s) => s.script).join(" ");
+					const combinedScript = perClipRes.scripts
+						.map((s) => (s.script || "").trim())
+						.filter(Boolean)
+						.join(voiceMode === "dialogue" ? "\n\n" : " ");
 					return NextResponse.json({
 						success: true,
 						perClip: true,
+						voiceMode: perClipRes.voiceMode || voiceMode,
+						characters: perClipRes.characters || [],
 						scripts: perClipRes.scripts,
 						script: combinedScript,
 						source: perClipRes.source,

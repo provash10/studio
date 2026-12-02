@@ -23,10 +23,24 @@ async function processGeneratedSubtitles(subPath) {
  * Free Edge-TTS synthesis using Microsoft Neural Voices (Edge-TTS).
  * Zero cost, unlimited, no API key required.
  */
+function formatPitchArg(pitch) {
+	if (typeof pitch === "number" && Number.isFinite(pitch)) {
+		const hz = Math.max(-45, Math.min(45, Math.round(pitch)));
+		return hz >= 0 ? `+${hz}Hz` : `${hz}Hz`;
+	}
+	const m = String(pitch || "+0Hz").trim().match(/^([+-]?\d+)\s*hz$/i);
+	if (m) {
+		const hz = Math.max(-45, Math.min(45, Number.parseInt(m[1], 10)));
+		return hz >= 0 ? `+${hz}Hz` : `${hz}Hz`;
+	}
+	return "+0Hz";
+}
+
 export async function synthesizeEdgeTTS({
 	text,
 	voice = "en-US-ChristopherNeural",
 	rate = 1.0,
+	pitch = "+0Hz",
 	outputPath,
 }) {
 	if (!text || !text.trim()) {
@@ -36,6 +50,7 @@ export async function synthesizeEdgeTTS({
 	// Rate formatting for edge-tts CLI (e.g. "+0%", "+20%", "-10%")
 	const percent = Math.round((rate - 1.0) * 100);
 	const rateArg = percent >= 0 ? `+${percent}%` : `${percent}%`;
+	const pitchArg = formatPitchArg(pitch);
 
 	// Subtitle file path alongside the audio output
 	const subPath = outputPath.replace(/\.[^.]+$/, ".vtt");
@@ -62,6 +77,8 @@ export async function synthesizeEdgeTTS({
 		tempTextPath,
 		"--rate",
 		rateArg,
+		"--pitch",
+		pitchArg,
 		"--write-media",
 		outputPath,
 		"--write-subtitles",

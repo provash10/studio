@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import os from "node:os";
 import { probeVideo } from "@/lib/ffmpeg";
+import { buildCharacterVoiceMap, resolveVoiceForSpeaker } from "@/services/voice/characterVoices";
 
 const execFileAsync = promisify(execFile);
 const BUNDLED_FFMPEG = path.join(process.cwd(), "Docs", "Software", "ffmpeg.exe");
@@ -623,9 +624,82 @@ RULES:
 }
 
 /**
+ * Uses FFmpeg silencedetect to find active non-silent audio intervals across the video.
+ * Returns [{ start, end }] of audible speech/sound windows without failing if no audio exists.
+ */
+async function detectAudibleWindows(videoPath, ffmpegBin, totalDuration) {
+	try {
+		const meta = await probeVideo(videoPath);
+		if (!meta.hasAudio) {
+			return { hasAudio: false, audibleIntervals: [] };
+		}
+		const silenceStarts = [];
+		const silenceEnds = [];
+		let stderrText = "";
+		try {
+			const res = await execFileAsync(ffmpegBin, [
+				"-i", videoPath,
+				"-af", "silencedetect=noise=-34dB:d=0.45",
+				"-f", "null",
+				"-",
+			], { maxBuffer: 4 * 1024 * 1024 });
+			stderrText = res.stderr || "";
+		} catch (e) {
+			stderrText = e.stderr || "";
+		}
+		for (const line of stderrText.split(/\r?\n/)) {
+			const mStart = line.match(/silence_start:\s*([0-9.]+)/);
+			if (mStart) silenceStarts.push(Number.parseFloat(mStart[1]));
+			const mEnd = line.match(/silence_end:\s*([0-9.]+)/);
+			if (mEnd) silenceEnds.push(Number.parseFloat(mEnd[1]));
+		}
+		// Invert silence intervals into audible intervals
+		const silences = [];
+		for (let i = 0; i < silenceStarts.length; i++) {
+			const s = silenceStarts[i];
+			const e = i < silenceEnds.length ? silenceEnds[i] : totalDuration;
+			if (e > s) silences.push([s, e]);
+		}
+		const audibleIntervals = [];
+		let cursor = 0;
+		for (const [ss, se] of silences) {
+			if (ss > cursor + 0.15) {
+				audibleIntervals.push({ start: cursor, end: ss });
+			}
+			cursor = Math.max(cursor, se);
+		}
+		if (totalDuration > cursor + 0.15) {
+			audibleIntervals.push({ start: cursor, end: totalDuration });
+		}
+		return { hasAudio: true, audibleIntervals };
+	} catch {
+		return { hasAudio: false, audibleIntervals: [] };
+	}
+}
+
+function getClipAudioSummary(audibleInfo, start, end) {
+	const span = Math.max(0.5, end - start);
+	if (!audibleInfo?.hasAudio) {
+		return { audibleRatio: 0, hint: "Original video has no audio track (infer from visual lip/action cues)" };
+	}
+	let covered = 0;
+	for (const iv of audibleInfo.audibleIntervals || []) {
+		const ovStart = Math.max(start, iv.start);
+		const ovEnd = Math.min(end, iv.end);
+		if (ovEnd > ovStart) covered += ovEnd - ovStart;
+	}
+	const ratio = Math.min(1, covered / span);
+	if (ratio < 0.12) {
+		return { audibleRatio: ratio, hint: `Almost silent audio (${Math.round(ratio * 100)}% sound) - check if characters speak or use narrator if silent` };
+	}
+	return { audibleRatio: ratio, hint: `Active audio detected (${Math.round(ratio * 100)}% of clip has sound/speech)` };
+}
+
+/**
  * Generates per-clip voiceover scripts aligned strictly to each clip's duration.
  * - In 'long' mode: scripts flow seamlessly from Clip 1 -> Clip 2 -> ... as one continuous connected story.
  * - In 'short' mode: each clip gets a self-contained viral hook + commentary matching its own duration.
+ * - When voiceMode === 'dialogue': detects all speaking characters and generates multi-character dialogue turns.
  */
 export async function generateConnectedClipScripts({
 	videoPath,
@@ -635,11 +709,14 @@ export async function generateConnectedClipScripts({
 	videoTitle = "",
 	videoSpeed = 1.0,
 	mode = "long",
+	voiceMode = "narrator", // 'narrator' | 'dialogue'
+	narratorVoice = "",
 }) {
 	if (!Array.isArray(clips) || clips.length === 0) {
 		return { success: false, scripts: [], error: "No clips provided" };
 	}
 
+	const isDialogueMode = voiceMode === "dialogue";
 	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
 	const wordsPerSec = language === "bn" ? 2.1 : 2.6;
 	const effectiveKey = apiKey || getGeminiApiKey();
@@ -647,6 +724,16 @@ export async function generateConnectedClipScripts({
 	const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-clip-frames-"));
 	const allFrames = [];
 	const clipSpecs = [];
+
+	let totalVidDur = 60;
+	try {
+		const m = await probeVideo(videoPath);
+		if (m?.duration > 0) totalVidDur = m.duration;
+	} catch {}
+
+	const audibleInfo = isDialogueMode
+		? await detectAudibleWindows(videoPath, ffmpegBin, totalVidDur)
+		: null;
 
 	try {
 		for (let i = 0; i < clips.length; i++) {
@@ -658,6 +745,7 @@ export async function generateConnectedClipScripts({
 			const targetWords = Math.max(5, Math.round(speechWindow * wordsPerSec));
 			const minWords = Math.max(4, Math.round(targetWords * 0.9));
 			const maxWords = Math.max(6, Math.round(targetWords * 1.12));
+			const audioSummary = isDialogueMode ? getClipAudioSummary(audibleInfo, s, e) : null;
 
 			clipSpecs.push({
 				index: i,
@@ -669,12 +757,14 @@ export async function generateConnectedClipScripts({
 				targetWords,
 				minWords,
 				maxWords,
+				audioHint: audioSummary?.hint || "",
+				audibleRatio: audioSummary?.audibleRatio ?? 1,
 			});
 
-			// Extract 2 frames inside this clip (25% and 75% into clip)
-			const sampleOffsets = [s + (e - s) * 0.25, s + (e - s) * 0.72];
-			for (let fIdx = 0; fIdx < sampleOffsets.length; fIdx++) {
-				const ts = sampleOffsets[fIdx];
+			// Sample 3 frames in dialogue mode so expressions & multiple speakers are clear, else 2
+			const sampleFractions = isDialogueMode ? [0.18, 0.5, 0.82] : [0.25, 0.72];
+			for (let fIdx = 0; fIdx < sampleFractions.length; fIdx++) {
+				const ts = s + (e - s) * sampleFractions[fIdx];
 				const outImg = path.join(tempDir, `c${i}_f${fIdx}.jpg`);
 				try {
 					await execFileAsync(ffmpegBin, [
@@ -701,6 +791,219 @@ export async function generateConnectedClipScripts({
 		fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
 	}
 
+	const modelCandidates = [
+		"gemini-3.5-flash-lite",
+		"gemini-3-flash-preview",
+		"gemini-flash-lite-latest",
+		"gemini-flash-latest",
+	];
+
+	// === BRANCH A: MULTI-CHARACTER DYNAMIC DIALOGUE MODE ===
+	if (isDialogueMode) {
+		if (effectiveKey && allFrames.length > 0) {
+			const clipRulesDesc = clipSpecs
+				.map((spec, idx) => {
+					const frameCountForClip = allFrames.filter((f) => f.clipIndex === idx).length;
+					return `- Clip ${idx + 1} ("${spec.label}", ${spec.start.toFixed(1)}s to ${spec.end.toFixed(1)}s, play length ${spec.playDuration}s, ${frameCountForClip} frames, ${spec.audioHint}): total spoken words across all dialogue lines MUST be ${spec.minWords}-${spec.maxWords} words (~${spec.targetWords} words).`;
+				})
+				.join("\n");
+
+			const continuityRule =
+				mode === "short"
+					? `Each clip becomes its own standalone Short video, so dialogue in each clip should hook viewers quickly and feel complete.`
+					: `All clips connect sequentially into ONE continuous story (${clipSpecs.length} connected scenes). Dialogue between characters should continue naturally from Clip 1 through Clip ${clipSpecs.length}.`;
+
+			const langLabel =
+				language === "bn"
+					? "Natural, conversational spoken Bangla (স্বাভাবিক কথ্য বাংলা ডায়ালগ — চরিত্ররা একে অপরের সাথে যেভাবে কথা বলে)"
+					: "Natural, expressive spoken English dialogue";
+
+			const prompt = `You are a master dubbing & multi-character dialogue writer analyzing ${clipSpecs.length} clips from "${videoTitle || "this video"}".
+Language: ${langLabel}.
+
+CRITICAL CHARACTER & VOICE RULES:
+1. Identify EVERY distinct character in the video who actually has a speaking role / vocal presence across these clips ("char_1", "char_2", "char_3", "char_4", etc. — NO fixed 2-person cap; include as many speaking characters as actually talk!).
+2. ONLY give dialogue lines to characters who actually appear to speak, react vocally, or converse in a clip. Do NOT invent dialogue for silent bystanders or background people who do not talk.
+3. Write DIRECT 1st-person spoken dialogue in each character's own mouth (NOT 3rd-person "He says..." narration).
+4. If a clip has NO speaking characters at all (pure scenery/silent action with no speaker), use speakerId "narrator" for a brief narrator line so audio continuity is preserved.
+5. ${continuityRule}
+
+STRICT PER-CLIP TIMING & TOTAL WORD COUNT:
+${clipRulesDesc}
+
+OUTPUT FORMAT:
+Return ONLY valid JSON with NO markdown fences or extra text:
+{
+  "characters": [
+    { "id": "char_1", "name": "${language === "bn" ? "ছেলে" : "Man"}", "gender": "male", "ageTone": "young" },
+    { "id": "char_2", "name": "${language === "bn" ? "মেয়ে" : "Woman"}", "gender": "female", "ageTone": "adult" }
+  ],
+  "clips": [
+    {
+      "clipIndex": 0,
+      "lines": [
+        { "speakerId": "char_1", "text": "clean spoken dialogue" },
+        { "speakerId": "char_2", "text": "clean spoken reply" }
+      ]
+    }
+  ]
+}`;
+
+			const parts = allFrames.map((f) => ({
+				inline_data: {
+					mime_type: "image/jpeg",
+					data: f.base64,
+				},
+			}));
+			parts.push({ text: prompt });
+
+			for (const model of modelCandidates) {
+				try {
+					const res = await fetch(
+						`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${effectiveKey}`,
+						{
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								contents: [{ parts }],
+								generationConfig: {
+									temperature: 0.55,
+									maxOutputTokens: 4096,
+								},
+							}),
+						}
+					);
+
+					if (res.ok) {
+						const data = await res.json();
+						const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+						const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+						if (jsonMatch) {
+							const parsed = JSON.parse(jsonMatch[0]);
+							const rawChars = Array.isArray(parsed.characters) ? parsed.characters : [];
+							const rawClips = Array.isArray(parsed.clips) ? parsed.clips : [];
+
+							if (rawClips.length > 0) {
+								const voiceMap = buildCharacterVoiceMap({
+									characters: rawChars,
+									language,
+									narratorVoice,
+								});
+
+								const scripts = clipSpecs.map((spec, idx) => {
+									const found = rawClips.find((c) => Number(c.clipIndex) === idx) || rawClips[idx];
+									let lines = Array.isArray(found?.lines)
+										? found.lines
+											.map((l) => {
+												const sp = resolveVoiceForSpeaker(voiceMap, l, language, narratorVoice);
+												const cleanTxt = String(l?.text || "")
+													.replace(/[\*\_\#]/g, "")
+													.replace(/\s+/g, " ")
+													.trim();
+												if (!cleanTxt) return null;
+												return {
+													speakerId: sp.speakerId,
+													speakerName: l.speakerName || sp.speakerName,
+													gender: sp.gender,
+													voice: sp.voice,
+													pitch: sp.pitch,
+													rateOffset: sp.rateOffset,
+													isNarrator: Boolean(sp.isNarrator),
+													text: cleanTxt,
+												};
+											})
+											.filter(Boolean)
+										: [];
+
+									if (lines.length === 0) {
+										lines = buildDialogueClipFallback(spec, idx, clipSpecs.length, language, mode, voiceMap);
+									} else {
+										let totalWords = lines.reduce((sum, l) => sum + l.text.split(/\s+/).filter(Boolean).length, 0);
+										const padLines = language === "bn"
+											? [
+												"তুমি কি সত্যিই এটা ভাবছো, নাকি সামনে আরও কিছু বাকি?",
+												"একটু অপেক্ষা করো, এখনই আসল ব্যাপারটা বোঝা যাবে!",
+											]
+											: [
+												"Wait a second, did you really see what just happened?",
+												"Hold on, look right there—this changes everything!",
+											];
+										let pIdx = 0;
+										while (totalWords < spec.minWords && pIdx < 4) {
+											const lastLine = lines[lines.length - 1];
+											const extra = padLines[pIdx % padLines.length];
+											lastLine.text = `${lastLine.text} ${extra}`.trim();
+											totalWords += extra.split(/\s+/).filter(Boolean).length;
+											pIdx++;
+										}
+									}
+
+									const combinedDisplay = lines
+										.map((l) => `${l.speakerName}: ${l.text}`)
+										.join("\n");
+
+									return {
+										clipIndex: idx,
+										id: spec.id,
+										start: spec.start,
+										end: spec.end,
+										playDuration: spec.playDuration,
+										lines,
+										script: combinedDisplay,
+									};
+								});
+
+								const characters = Array.from(voiceMap.values()).filter((c) => !c.isNarrator);
+								return {
+									success: true,
+									voiceMode: "dialogue",
+									characters,
+									scripts,
+									source: `Google Gemini Vision Multi-Character Dialogue (${model}, ${characters.length} speaking characters)`,
+								};
+							}
+						}
+					}
+				} catch (err) {
+					console.warn(`Per-clip dialogue note (${model}):`, err.message);
+				}
+			}
+		}
+
+		// Deterministic Multi-Character Dialogue Fallback
+		const fallbackChars = [
+			{ id: "char_1", name: language === "bn" ? "চরিত্র ১ (ছেলে)" : "Character 1 (Male)", gender: "male", ageTone: "young" },
+			{ id: "char_2", name: language === "bn" ? "চরিত্র ২ (মেয়ে)" : "Character 2 (Female)", gender: "female", ageTone: "adult" },
+			{ id: "char_3", name: language === "bn" ? "চরিত্র ৩ (গম্ভীর)" : "Character 3 (Deep)", gender: "male", ageTone: "elder" },
+		];
+		const fallbackMap = buildCharacterVoiceMap({
+			characters: fallbackChars,
+			language,
+			narratorVoice,
+		});
+		const fallbackScripts = clipSpecs.map((spec, idx) => {
+			const lines = buildDialogueClipFallback(spec, idx, clipSpecs.length, language, mode, fallbackMap);
+			return {
+				clipIndex: idx,
+				id: spec.id,
+				start: spec.start,
+				end: spec.end,
+				playDuration: spec.playDuration,
+				lines,
+				script: lines.map((l) => `${l.speakerName}: ${l.text}`).join("\n"),
+			};
+		});
+
+		return {
+			success: true,
+			voiceMode: "dialogue",
+			characters: Array.from(fallbackMap.values()).filter((c) => !c.isNarrator),
+			scripts: fallbackScripts,
+			source: `Studio Multi-Character Dialogue Engine (${clipSpecs.length} clips)`,
+		};
+	}
+
+	// === BRANCH B: SINGLE NARRATOR CONNECTED MODE (EXISTING BEHAVIOR) ===
 	if (effectiveKey && allFrames.length > 0) {
 		const clipRulesDesc = clipSpecs
 			.map((spec, idx) => {
@@ -726,13 +1029,6 @@ ${clipRulesDesc}
 OUTPUT FORMAT:
 Return ONLY a valid JSON array of ${clipSpecs.length} objects with NO markdown fences or extra text:
 [{"clipIndex": 0, "script": "clean spoken words only"}, ...]`;
-
-		const modelCandidates = [
-			"gemini-3.5-flash-lite",
-			"gemini-3-flash-preview",
-			"gemini-flash-lite-latest",
-			"gemini-flash-latest",
-		];
 
 		const parts = allFrames.map((f) => ({
 			inline_data: {
@@ -806,6 +1102,7 @@ Return ONLY a valid JSON array of ${clipSpecs.length} objects with NO markdown f
 
 							return {
 								success: true,
+								voiceMode: "narrator",
 								scripts,
 								source: `Google Gemini Vision Connected Scripts (${model}, ${clipSpecs.length} clips)`,
 							};
@@ -830,9 +1127,58 @@ Return ONLY a valid JSON array of ${clipSpecs.length} objects with NO markdown f
 
 	return {
 		success: true,
+		voiceMode: "narrator",
 		scripts: fallbackScripts,
 		source: `Studio Connected Clip Script Engine (${clipSpecs.length} clips)`,
 	};
+}
+
+function buildDialogueClipFallback(spec, idx, total, language, mode, voiceMap) {
+	const c1 = resolveVoiceForSpeaker(voiceMap, { speakerId: "char_1" }, language);
+	const c2 = resolveVoiceForSpeaker(voiceMap, { speakerId: "char_2" }, language);
+	const c3 = resolveVoiceForSpeaker(voiceMap, { speakerId: "char_3" }, language);
+
+	const templates = language === "bn"
+		? [
+			[
+				{ sp: c1, text: "এই দেখো, ঠিক সামনেই কী যেন ঘটতে চলেছে!" },
+				{ sp: c2, text: "সাবধানে থাকো, পরিস্থিতি কিন্তু মুহূর্তেই বদলে যাচ্ছে!" },
+			],
+			[
+				{ sp: c2, text: "তুমি কি খেয়াল করেছো, এখন সব কিছু কত দ্রুত হচ্ছে?" },
+				{ sp: c3, text: "হ্যাঁ, কেউই ভাবেনি এই মুহূর্তটা এমন মোড় নেবে!" },
+			],
+			[
+				{ sp: c1, text: "এখনই আসল সময়, দেখো শেষ পর্যন্ত কী হয়!" },
+				{ sp: c2, text: "সত্যিই দারুণ, পুরো দৃশ্যটাই অবিশ্বাস্য লাগছে!" },
+			],
+		]
+		: [
+			[
+				{ sp: c1, text: "Hey look closely, something huge is about to happen right here!" },
+				{ sp: c2, text: "Stay sharp, things are shifting faster than anyone expected!" },
+			],
+			[
+				{ sp: c2, text: "Did you see how quickly everything just changed in this scene?" },
+				{ sp: c3, text: "Yeah, nobody saw this turning point coming right now!" },
+			],
+			[
+				{ sp: c1, text: "Watch right till the end, this is the moment we waited for!" },
+				{ sp: c2, text: "Unbelievable, that finish tied the whole story together!" },
+			],
+		];
+
+	const pair = templates[idx % templates.length];
+	return pair.map((item) => ({
+		speakerId: item.sp.speakerId,
+		speakerName: item.sp.speakerName,
+		gender: item.sp.gender,
+		voice: item.sp.voice,
+		pitch: item.sp.pitch,
+		rateOffset: item.sp.rateOffset,
+		isNarrator: false,
+		text: item.text,
+	}));
 }
 
 function buildSingleClipFallback(spec, idx, total, language, mode) {
