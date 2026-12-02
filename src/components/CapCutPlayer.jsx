@@ -193,21 +193,25 @@ export default function CapCutPlayer({
 			: Math.max(1, Number(duration) || 30);
 
 	const getVoiceSyncMetrics = () => {
-		const effectiveRate = Number(videoSpeed) || 1.0;
+		const effectiveRate = Number(videoSpeed) || 1.06;
 		const vAudio = voiceAudioRef.current;
 		if (!vAudio || !Number.isFinite(vAudio.duration) || vAudio.duration <= 0) {
 			return { voiceRate: effectiveRate, timeScale: 1.0 };
 		}
 		const targetPlaySpan = Math.max(1, activeRawSpan / effectiveRate);
-		let ratio = 1.0;
-		if (vAudio.duration > targetPlaySpan * 0.98) {
-			ratio = Math.min(1.55, vAudio.duration / (targetPlaySpan * 0.97));
-		} else if (vAudio.duration < targetPlaySpan * 0.90) {
-			ratio = Math.max(0.90, vAudio.duration / (targetPlaySpan * 0.96));
+		let voicePlayback = 1.0;
+		if (Math.abs(vAudio.duration - targetPlaySpan) <= 0.45) {
+			// Scene-synced audio already matches targetPlaySpan at 1.0x real-time (pre-scaled to videoSpeed > 1.0x)
+			voicePlayback = vAudio.duration / targetPlaySpan;
+		} else if (vAudio.duration > targetPlaySpan * 0.98) {
+			voicePlayback = Math.min(1.52, vAudio.duration / (targetPlaySpan * 0.98));
+		} else {
+			voicePlayback = Math.max(1.0, effectiveRate >= 1.02 ? 1.0 : 0.94);
 		}
+		const clampedRate = Math.max(0.7, Math.min(1.8, voicePlayback));
 		return {
-			voiceRate: Math.max(0.5, Math.min(2.0, effectiveRate * ratio)),
-			timeScale: ratio,
+			voiceRate: clampedRate,
+			timeScale: clampedRate / effectiveRate,
 		};
 	};
 

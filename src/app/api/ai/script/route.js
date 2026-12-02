@@ -80,12 +80,13 @@ export async function POST(request) {
 					const sWin = Math.max(0, Number(trimStart) || 0);
 					const eWin = (trimEnd && Number(trimEnd) > sWin) ? Math.min(probedDur, Number(trimEnd)) : probedDur;
 					const spanWin = Math.max(2, eWin - sWin);
-					const sceneCount = spanWin >= 12 ? Math.min(5, Math.max(2, Math.ceil(spanWin / 45))) : 1;
+					// Split single video cleanly scene-by-scene (~6-10s scenes up to 10 scenes) so voice locks to each scene window
+					const sceneCount = spanWin >= 10 ? Math.min(10, Math.max(2, Math.round(spanWin / 8))) : 1;
 					const sceneLen = spanWin / sceneCount;
 					const sceneClips = Array.from({ length: sceneCount }, (_, idx) => ({
 						id: `scene_${idx}`,
-						start: Number((sWin + idx * sceneLen).toFixed(1)),
-						end: Number((sWin + (idx + 1) * sceneLen).toFixed(1)),
+						start: Number((sWin + idx * sceneLen).toFixed(2)),
+						end: Number((sWin + (idx + 1) * sceneLen).toFixed(2)),
 						label: `Scene ${idx + 1}`,
 					}));
 
@@ -95,7 +96,7 @@ export async function POST(request) {
 						language,
 						apiKey: effectiveApiKey,
 						videoTitle,
-						videoSpeed: Number(videoSpeed) || 1.0,
+						videoSpeed: Number(videoSpeed) || 1.06,
 						mode: videoType === "shorts" ? "short" : "long",
 						voiceMode: "dialogue",
 						narratorVoice,
@@ -110,6 +111,7 @@ export async function POST(request) {
 						return NextResponse.json({
 							success: true,
 							voiceMode: "dialogue",
+							sceneSynced: true,
 							characters: dlgRes.characters || [],
 							lines: flatLines,
 							scripts: dlgRes.scripts,

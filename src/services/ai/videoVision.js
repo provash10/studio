@@ -724,8 +724,9 @@ export async function generateConnectedClipScripts({
 	}
 
 	const isDialogueMode = voiceMode === "dialogue";
-	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.0));
-	const wordsPerSec = language === "bn" ? 2.1 : 2.6;
+	const speedFactor = Math.max(0.5, Math.min(2.0, Number(videoSpeed) || 1.06));
+	// Keep spoken word density balanced for >1.0x playback without rushing past scene boundaries
+	const wordsPerSec = language === "bn" ? 1.85 : 2.30;
 	const effectiveKey = apiKey || getGeminiApiKey();
 	const ffmpegBin = getFfmpegBin();
 	const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-clip-frames-"));
@@ -819,16 +820,20 @@ export async function generateConnectedClipScripts({
 					? "Natural, conversational spoken Bangla (স্বাভাবিক কথ্য বাংলা ডায়ালগ — চরিত্ররা একে অপরের সাথে যেভাবে কথা বলে)"
 					: "Natural, expressive spoken English dialogue";
 
-			const prompt = `You are a master dubbing & multi-character dialogue writer analyzing ${clipSpecs.length} clips from "${videoTitle || "this video"}".
+			const prompt = `You are a master dubbing & scene-synced dialogue director analyzing ${clipSpecs.length} chronological scenes/clips from "${videoTitle || "this video"}".
 Language: ${langLabel}.
 
-CRITICAL CHARACTER & VOICE RULES:
-1. Identify EVERY distinct foreground/acting character across these clips ("char_1", "char_2", "char_3", "char_4", etc. — NO fixed 2-person cap; give every active/interacting character their own ID, name, gender, and ageTone!).
-2. Whenever 1 or more characters appear acting, interacting, conversing, reacting, or telling a story in a clip (even if still frames don't clearly catch open mouths or music plays over dialogue), write DIRECT 1st-person spoken dialogue turns from those characters' own perspective (NOT 3rd-person "He says..." narration).
-3. Do NOT give dialogue to passive background crowd strangers who have no active role. ONLY use speakerId "narrator" on pure empty scenery/object/title shots where ZERO acting characters appear.
-4. ${continuityRule}
+CRITICAL CHARACTER, SILENCE & TIMING RULES:
+1. Identify EVERY distinct speaking/acting character across scenes ("char_1", "char_2", "char_3", ... — NO fixed cap; give every character their own consistent ID, name, gender, and ageTone!).
+2. SCENE-BY-SCENE VOICE RULE ("NO VOICE WHERE SCENE IS SILENT"):
+   - Analyze each clip independently (its frames AND audio hint).
+   - If characters in that scene are talking, reacting vocally, or actively conversing ("hasVoice": true), write natural 1st-person spoken dialogue in their own voice so viewers hear the characters talk during that scene!
+   - If a scene has NO speaking characters or voice activity (e.g. silent scenery, solo silent walking/driving, landscape pan, transition/intro card, silent crowd, or Low audio with no character conversation), set "hasVoice": false and "lines": []! DO NOT invent fake filler or narrator talk on silent scenes!
+3. Do NOT give dialogue to passive background crowd strangers.
+4. Keep word counts natural and UNHURRIED within each clip's target word count so voice matches the video's calm pace (never rushed ahead of the scene, finishing cleanly inside the scene window).
+5. ${continuityRule}
 
-STRICT PER-CLIP TIMING & TOTAL WORD COUNT:
+STRICT PER-CLIP TIMING & TOTAL WORD COUNT (ONLY WHEN hasVoice IS TRUE):
 ${clipRulesDesc}
 
 OUTPUT FORMAT:
@@ -841,10 +846,16 @@ Return ONLY valid JSON with NO markdown fences or extra text:
   "clips": [
     {
       "clipIndex": 0,
+      "hasVoice": true,
       "lines": [
         { "speakerId": "char_1", "text": "clean spoken dialogue" },
         { "speakerId": "char_2", "text": "clean spoken reply" }
       ]
+    },
+    {
+      "clipIndex": 1,
+      "hasVoice": false,
+      "lines": []
     }
   ]
 }`;
@@ -890,64 +901,47 @@ Return ONLY valid JSON with NO markdown fences or extra text:
 									narratorVoice,
 								});
 
-								const usedClipPads = new Set();
 								const scripts = clipSpecs.map((spec, idx) => {
 									const found = rawClips.find((c) => Number(c.clipIndex) === idx) || rawClips[idx];
-									let lines = Array.isArray(found?.lines)
-										? found.lines
-											.map((l) => {
-												const sp = resolveVoiceForSpeaker(voiceMap, l, language, narratorVoice);
-												const cleanTxt = String(l?.text || "")
-													.replace(/[\*\_\#]/g, "")
-													.replace(/\s+/g, " ")
-													.trim();
-												if (!cleanTxt) return null;
-												return {
-													speakerId: sp.speakerId,
-													speakerName: l.speakerName || sp.speakerName,
-													gender: sp.gender,
-													voice: sp.voice,
-													pitch: sp.pitch,
-													rateOffset: sp.rateOffset,
-													isNarrator: Boolean(sp.isNarrator),
-													text: cleanTxt,
-												};
-											})
-											.filter(Boolean)
-										: [];
+									const explicitSilent =
+										found &&
+										(found.hasVoice === false ||
+											(Array.isArray(found.lines) && found.lines.length === 0));
 
-									if (lines.length === 0) {
-										lines = buildDialogueClipFallback(spec, idx, clipSpecs.length, language, mode, voiceMap);
-									} else {
-										const totalWords = lines.reduce((sum, l) => sum + l.text.split(/\s+/).filter(Boolean).length, 0);
-										// Only top up genuinely under-length dialogue (>18% short) with unique non-repeating lines
-										if (totalWords < spec.minWords * 0.82) {
-											const uniqueDialogueExtras = language === "bn"
-												? [
-													"তুমি ঠিকই বলেছো, সামনে কী হচ্ছে চলো কাছ থেকে দেখি!",
-													"একদম চুপ করে দেখো, পুরো ব্যাপারটা এখনি পরিষ্কার হবে।",
-													"সময় নষ্ট না করে দ্রুত পরের পদক্ষেপ নাও!",
-													"এই মুহূর্তটা সত্যিই সবার ধারণার বাইরে ছিল।",
-												]
-												: [
-													"Look right over there—something unexpected is unfolding fast!",
-													"Stay focused, the next few seconds decide everything!",
-													"Nobody around here expected things to turn like this.",
-													"Hold tight, watch how this whole moment resolves right now!",
-												];
-											const lastLine = lines[lines.length - 1];
-											for (const cand of uniqueDialogueExtras) {
-												if (usedClipPads.has(cand) || lastLine.text.includes(cand)) continue;
-												lastLine.text = `${lastLine.text} ${cand}`.trim();
-												usedClipPads.add(cand);
-												break;
-											}
+									let lines = [];
+									if (!explicitSilent) {
+										lines = Array.isArray(found?.lines)
+											? found.lines
+												.map((l) => {
+													const sp = resolveVoiceForSpeaker(voiceMap, l, language, narratorVoice);
+													const cleanTxt = String(l?.text || "")
+														.replace(/[\*\_\#]/g, "")
+														.replace(/\s+/g, " ")
+														.trim();
+													if (!cleanTxt) return null;
+													return {
+														speakerId: sp.speakerId,
+														speakerName: l.speakerName || sp.speakerName,
+														gender: sp.gender,
+														voice: sp.voice,
+														pitch: sp.pitch,
+														rateOffset: sp.rateOffset,
+														isNarrator: Boolean(sp.isNarrator),
+														text: cleanTxt,
+													};
+												})
+												.filter(Boolean)
+											: [];
+										// Only provide fallback dialogue if Gemini skipped this clip AND audio has vocal activity
+										if (lines.length === 0 && !found && spec.audibleRatio >= 0.15) {
+											lines = buildDialogueClipFallback(spec, idx, clipSpecs.length, language, mode, voiceMap);
 										}
 									}
 
-									const combinedDisplay = lines
-										.map((l) => `${l.speakerName}: ${l.text}`)
-										.join("\n");
+									const hasVoice = lines.length > 0;
+									const combinedDisplay = hasVoice
+										? lines.map((l) => `${l.speakerName}: ${l.text}`).join("\n")
+										: "";
 
 									return {
 										clipIndex: idx,
@@ -955,6 +949,7 @@ Return ONLY valid JSON with NO markdown fences or extra text:
 										start: spec.start,
 										end: spec.end,
 										playDuration: spec.playDuration,
+										hasVoice,
 										lines,
 										script: combinedDisplay,
 									};
@@ -989,17 +984,25 @@ Return ONLY valid JSON with NO markdown fences or extra text:
 			narratorVoice,
 		});
 		const fallbackScripts = clipSpecs.map((spec, idx) => {
-			const lines = buildDialogueClipFallback(spec, idx, clipSpecs.length, language, mode, fallbackMap);
+			const hasAudioVoice = !audibleInfoHasNoVoice(spec);
+			const lines = hasAudioVoice
+				? buildDialogueClipFallback(spec, idx, clipSpecs.length, language, mode, fallbackMap)
+				: [];
 			return {
 				clipIndex: idx,
 				id: spec.id,
 				start: spec.start,
 				end: spec.end,
 				playDuration: spec.playDuration,
+				hasVoice: lines.length > 0,
 				lines,
-				script: lines.map((l) => `${l.speakerName}: ${l.text}`).join("\n"),
+				script: lines.length > 0 ? lines.map((l) => `${l.speakerName}: ${l.text}`).join("\n") : "",
 			};
 		});
+
+		function audibleInfoHasNoVoice(sp) {
+			return sp.audibleRatio !== undefined && sp.audibleRatio < 0.08 && sp.audioHint.includes("Low audio");
+		}
 
 		return {
 			success: true,

@@ -646,20 +646,25 @@ export async function POST(request) {
 		}
 
 		// (c) Voiceover Track: Per-Clip Synced Concat OR Single Full-Length Track
+		// Matches voice speed to videoSpeed (> 1.0x when effectiveSpeed > 1.0) without rushing ahead or dragging slow.
 		const buildVoiceSyncFilters = (vDur, spanDur, vVol) => {
 			const chain = [
 				"aformat=sample_rates=44100:channel_layouts=stereo",
 				`volume=${vVol.toFixed(2)}`,
 			];
-			const desiredSpan = Math.max(0.5, spanDur * 0.97);
-			if (vDur > spanDur * 0.98) {
-				// Speed up cleanly (up to 1.68x across valid atempo range [0.5, 2.0]) so voice never cuts off mid-word
-				const tempo = Math.min(1.68, vDur / desiredSpan);
-				chain.push(`atempo=${tempo.toFixed(3)}`);
-			} else if (vDur > 0 && vDur < spanDur * 0.90) {
-				// Gentle slow-down capped at 0.90x to preserve natural voice timbre while closing short gaps
-				const tempo = Math.max(0.90, vDur / desiredSpan);
-				chain.push(`atempo=${tempo.toFixed(3)}`);
+			const desiredSpan = Math.max(0.5, spanDur * 0.98);
+			// If already tightly scene-synced within 0.40s, preserve native cadence without re-tempoing
+			if (Math.abs(vDur - spanDur) > 0.40) {
+				if (vDur > desiredSpan) {
+					const tempo = Math.min(1.52, vDur / desiredSpan);
+					chain.push(`atempo=${tempo.toFixed(3)}`);
+				} else if (vDur > 0 && vDur < spanDur * 0.90) {
+					// Never slow voice below 1.0x when video speed is > 1.0x; pad cleanly to keep scene rhythm
+					if (effectiveSpeed <= 1.0) {
+						const tempo = Math.max(0.92, vDur / desiredSpan);
+						chain.push(`atempo=${tempo.toFixed(3)}`);
+					}
+				}
 			}
 			chain.push(
 				`apad=whole_dur=${spanDur.toFixed(3)}`,

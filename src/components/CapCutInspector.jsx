@@ -316,6 +316,192 @@ export default function CapCutInspector({
 			{/* Content Area */}
 			<div className="flex-1 p-3 overflow-y-auto flex flex-col gap-3 text-slate-300">
 				<div className="flex flex-col gap-3">
+					{/* Quick Independent Audio, Caption & Matched Speed Controls (Always visible in BOTH Auto & Manual modes) */}
+					{category !== "magic" && (
+						<div className="bg-[#14171f] border border-[#2a3140] rounded-xl p-2.5 flex flex-col gap-2 shadow-md">
+							<div className="flex items-center justify-between">
+								<span className="text-[10.5px] font-bold text-white flex items-center gap-1.5">
+									<Sliders className="w-3.5 h-3.5 text-[#00e5ff]" />
+									<span>Voice, Caption & Speed ({editMode === "auto" ? "Auto" : "Manual"})</span>
+								</span>
+								<span className="text-[9px] font-mono text-emerald-300 bg-emerald-500/15 px-1.5 py-0.5 rounded border border-emerald-500/35">
+									⚡ {Number(videoSpeed || 1.06).toFixed(2)}x Synced
+								</span>
+							</div>
+
+							{/* 3 Independent Feature Toggle Buttons: Original Voice | AI Voice | Auto Caption */}
+							<div className="grid grid-cols-3 gap-1.5">
+								{/* 1. Original Voice Button */}
+								<button
+									type="button"
+									onClick={() => setMuteOriginalAudio && setMuteOriginalAudio(!muteOriginalAudio)}
+									className={`py-1.5 px-1.5 rounded-lg text-[10px] font-bold border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+										!muteOriginalAudio
+											? "bg-emerald-500/20 text-emerald-300 border-emerald-500/60 shadow-sm"
+											: "bg-[#1a1d26] text-slate-400 border-[#2b2f3d] hover:text-white"
+									}`}
+									title="মূল ভিডিওর অরিজিনাল সাউন্ড চালু বা বন্ধ রাখুন"
+								>
+									<span>{!muteOriginalAudio ? "🔊 Original ON" : "🔇 Original OFF"}</span>
+									<span className="text-[8.5px] font-normal opacity-80">মূল ভয়েস</span>
+								</button>
+
+								{/* 2. Our AI Voice Button */}
+								<button
+									type="button"
+									onClick={() => setVoiceoverEnabled && setVoiceoverEnabled(!voiceoverEnabled)}
+									className={`py-1.5 px-1.5 rounded-lg text-[10px] font-bold border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+										voiceoverEnabled
+											? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+											: "bg-[#1a1d26] text-slate-400 border-[#2b2f3d] hover:text-white"
+									}`}
+									title="আমাদের দেওয়া AI/ডায়ালগ ভয়েস চালু বা বন্ধ রাখুন"
+								>
+									<span>{voiceoverEnabled ? "🎙️ AI Voice ON" : "🚫 AI Voice OFF"}</span>
+									<span className="text-[8.5px] font-normal opacity-80">আমাদের ভয়েস</span>
+								</button>
+
+								{/* 3. Auto Caption ON/OFF Button */}
+								<button
+									type="button"
+									onClick={() =>
+										setAutoCaption &&
+										setAutoCaption((prev) => ({ ...(prev || {}), enabled: !prev?.enabled }))
+									}
+									className={`py-1.5 px-1.5 rounded-lg text-[10px] font-bold border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+										autoCaption?.enabled
+											? "bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-sm"
+											: "bg-[#1a1d26] text-slate-400 border-[#2b2f3d] hover:text-white"
+									}`}
+									title="ক্যাপশন চালু বা বন্ধ রাখুন"
+								>
+									<span>{autoCaption?.enabled ? "💬 Caption ON" : "💬 Caption OFF"}</span>
+									<span className="text-[8.5px] font-normal opacity-80">
+										{autoCaption?.mode === "manual" ? "Manual Mode" : "Auto Mode"}
+									</span>
+								</button>
+							</div>
+
+							{/* Auto vs Manual Caption Mode Separator (Always accessible!) */}
+							{autoCaption?.enabled && (
+								<div className="flex flex-col gap-1.5 bg-[#0f1219] p-1.5 rounded-lg border border-[#222836]">
+									<div className="flex items-center justify-between gap-1.5">
+										<span className="text-[9.5px] text-slate-400 font-semibold">ক্যাপশন ধরন (Caption):</span>
+										<div className="grid grid-cols-2 gap-1 bg-[#161a24] p-0.5 rounded border border-[#262c3a]">
+											<button
+												type="button"
+												onClick={() =>
+													setAutoCaption &&
+													setAutoCaption((prev) => ({ ...(prev || {}), mode: "auto" }))
+												}
+												className={`px-2 py-0.5 rounded text-[9.5px] font-bold transition-all cursor-pointer ${
+													autoCaption?.mode !== "manual"
+														? "bg-amber-500/25 text-amber-300 border border-amber-500/50"
+														: "text-slate-400 hover:text-white"
+												}`}
+											>
+												⚡ Auto Caption
+											</button>
+											<button
+												type="button"
+												onClick={() =>
+													setAutoCaption &&
+													setAutoCaption((prev) => ({ ...(prev || {}), mode: "manual" }))
+												}
+												className={`px-2 py-0.5 rounded text-[9.5px] font-bold transition-all cursor-pointer ${
+													autoCaption?.mode === "manual"
+														? "bg-[#00e5ff]/25 text-[#00e5ff] border border-[#00e5ff]/50"
+														: "text-slate-400 hover:text-white"
+												}`}
+											>
+												✏️ Manual Caption
+											</button>
+										</div>
+									</div>
+
+									{/* Manual Custom Caption Quick Editor when Caption Mode is 'manual' */}
+									{autoCaption?.mode === "manual" && (
+										<div className="flex flex-col gap-1 pt-1 border-t border-[#1e2533]">
+											<textarea
+												rows={2}
+												placeholder="প্রতি লাইনে নিজের ক্যাপশন লিখুন (স্বয়ংক্রিয়ভাবে সময়ে ভাগ হয়ে বসবে)..."
+												value={
+													Array.isArray(autoCaption?.segments) && autoCaption.segments.length > 0
+														? autoCaption.segments.map((s) => s.text).join("\n")
+														: ""
+												}
+												onChange={(e) => {
+													if (!setAutoCaption) return;
+													const lines = e.target.value.split("\n");
+													const spanDur = Math.max(4, Number(duration) || 30);
+													const nonEmpty = lines.map((l) => l.trim()).filter(Boolean);
+													const perSeg = nonEmpty.length > 0 ? spanDur / nonEmpty.length : 3;
+													const segs = nonEmpty.map((txt, idx) => ({
+														start: Number((idx * perSeg).toFixed(2)),
+														end: Number(((idx + 1) * perSeg).toFixed(2)),
+														text: txt,
+													}));
+													setAutoCaption((prev) => ({
+														...(prev || {}),
+														enabled: true,
+														mode: "manual",
+														segments: segs,
+													}));
+												}}
+												className="w-full bg-[#151923] border border-[#2a3142] focus:border-[#00e5ff] rounded px-2 py-1 text-[10px] text-slate-200 resize-none focus:outline-none"
+											/>
+											<span className="text-[8.5px] text-slate-400">
+												Manual মোডে ক্যাপশন AI দিয়ে পরিবর্তন হবে না ({autoCaption?.segments?.length || 0}টি লাইন)
+											</span>
+										</div>
+									)}
+								</div>
+							)}
+
+							{/* Original Sound Quick Volume when Original Voice is ON */}
+							{!muteOriginalAudio && (
+								<div className="flex items-center justify-between text-[9.5px] bg-[#0e1514] px-2 py-1 rounded border border-emerald-500/35">
+									<span className="text-emerald-300 font-semibold">Original Sound Vol:</span>
+									<div className="flex items-center gap-2">
+										<input
+											type="range"
+											min={0.1}
+											max={1.5}
+											step={0.05}
+											value={Number(originalAudioVolume) || 1.0}
+											onChange={(e) => setOriginalAudioVolume && setOriginalAudioVolume(Number(e.target.value))}
+											className="w-20 accent-emerald-400 h-1 bg-[#252834] rounded cursor-pointer"
+										/>
+										<span className="font-mono text-emerald-300 w-8 text-right font-bold">
+											{Math.round((Number(originalAudioVolume) || 1.0) * 100)}%
+										</span>
+									</div>
+								</div>
+							)}
+
+							{/* Video + Voice Synced Speed > 1.0x Presets */}
+							<div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#222836]">
+								<span className="text-[9.5px] text-slate-400 font-semibold">Video + Voice স্পিড:</span>
+								<div className="flex items-center gap-1">
+									{[1.05, 1.06, 1.1, 1.15].map((sp) => (
+										<button
+											key={sp}
+											type="button"
+											onClick={() => setVideoSpeed && setVideoSpeed(sp)}
+											className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border transition-all cursor-pointer ${
+												Math.abs((Number(videoSpeed) || 1.06) - sp) < 0.015
+													? "bg-[#00e5ff]/25 text-[#00e5ff] border-[#00e5ff]/60"
+													: "bg-[#181c26] text-slate-400 border-[#282e3d] hover:text-white"
+											}`}
+										>
+											{sp.toFixed(2)}x
+										</button>
+									))}
+								</div>
+							</div>
+						</div>
+					)}
+
 					{/* ✂️ Auto Clipper Important Parts Card (Visible ONLY in Auto Clipper 'long' Category) */}
 					{category === "long" && (
 						<div className="bg-[#121822] border border-[#00e5ff]/50 rounded-xl p-3 flex flex-col gap-2.5 shadow-xl">
@@ -581,18 +767,25 @@ export default function CapCutInspector({
 														</div>
 													</div>
 
-													{/* Per-Clip Character Dialogue Lines Preview */}
-													{Array.isArray(clip.lines) && clip.lines.length > 0 && (
-														<div className="flex flex-col gap-0.5 pt-1 border-t border-[#222e3e] text-[9px]">
-															{clip.lines.map((ln, lIdx) => (
-																<div key={lIdx} className="text-slate-300 leading-snug">
-																	<span className={`font-bold ${ln.isNarrator ? "text-slate-400" : ln.gender === "female" ? "text-pink-300" : "text-emerald-300"}`}>
-																		{ln.speakerName || ln.speakerId}:
-																	</span>{" "}
-																	<span className="text-slate-200">{ln.text}</span>
-																</div>
-															))}
+													{/* Per-Clip Character Dialogue Lines or Silent Scene Badge */}
+													{clip.hasVoice === false ? (
+														<div className="pt-1 border-t border-[#222e3e] text-[9px] text-slate-400 flex items-center gap-1">
+															<span>🔇</span>
+															<span>নীরব সিন — এখানে কোনো ভয়েস দেওয়া হয়নি</span>
 														</div>
+													) : (
+														Array.isArray(clip.lines) && clip.lines.length > 0 && (
+															<div className="flex flex-col gap-0.5 pt-1 border-t border-[#222e3e] text-[9px]">
+																{clip.lines.map((ln, lIdx) => (
+																	<div key={lIdx} className="text-slate-300 leading-snug">
+																		<span className={`font-bold ${ln.isNarrator ? "text-slate-400" : ln.gender === "female" ? "text-pink-300" : "text-emerald-300"}`}>
+																			{ln.speakerName || ln.speakerId}:
+																		</span>{" "}
+																		<span className="text-slate-200">{ln.text}</span>
+																	</div>
+																))}
+															</div>
+														)
 													)}
 												</div>
 											))

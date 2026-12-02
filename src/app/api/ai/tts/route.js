@@ -49,6 +49,8 @@ export async function POST(request) {
 		const {
 			text,
 			lines,
+			scenes,
+			videoSpeed = 1.06,
 			language = "en",
 			provider = "auto", // 'auto', 'edge', 'elevenlabs', 'system'
 			voice = "en-US-ChristopherNeural",
@@ -62,6 +64,271 @@ export async function POST(request) {
 		let effectiveProvider = provider;
 		if (provider === "auto") {
 			effectiveProvider = apiKey && apiKey.trim().length > 5 ? "elevenlabs" : "edge";
+		}
+
+		const parsePitchFactor = (pitchStr) => {
+			const m = String(pitchStr || "+0Hz").match(/^([+-]?\d+)/);
+			const hz = m ? Number.parseInt(m[1], 10) : 0;
+			if (!hz || Math.abs(hz) < 3) return 1.0;
+			return Math.max(0.86, Math.min(1.18, 1 + hz / 150));
+		};
+
+		// 2S. Scene-by-Scene Synced Dialogue Synthesis
+		// Places dialogue strictly inside scenes with speech, leaves silent scenes voiceless,
+		// and locks voice tempo to videoSpeed (> 1.0x) without rushing across scene boundaries.
+		if (Array.isArray(scenes) && scenes.length > 0) {
+			const effVideoSpeed = Math.max(1.02, Math.min(2.0, Number(videoSpeed) || 1.06));
+			const allSceneLines = scenes.flatMap((sc) =>
+				sc?.hasVoice !== false && Array.isArray(sc?.lines) ? sc.lines : []
+			);
+
+			if (allSceneLines.length === 0) {
+				const totalSilenceDur = scenes.reduce(
+					(acc, sc) => acc + Math.max(0.5, Number(sc.playDuration) || ((Number(sc.end) - Number(sc.start)) / effVideoSpeed)),
+					0
+				);
+				return NextResponse.json({
+					success: true,
+					fileName: null,
+					noVoiceNeeded: true,
+					duration: Number(totalSilenceDur.toFixed(2)),
+					speakerCount: 0,
+					segments: [],
+					srt: "",
+					text: "",
+					source: "Scene Analyzer (No voice needed on silent scenes)",
+				});
+			}
+
+			const voiceMap = buildCharacterVoiceMap({
+				characters: allSceneLines.map((l) => ({
+					id: l.speakerId || "char_1",
+					name: l.speakerName || l.speakerId || "Speaker",
+					gender: l.gender || "male",
+					ageTone: l.ageTone || "adult",
+					voice: l.voice,
+					pitch: l.pitch,
+				})),
+				language: language || (String(chosenVoice).startsWith("bn-") ? "bn" : "en"),
+				narratorVoice: chosenVoice,
+			});
+
+			const tempFiles = [];
+			const sceneAudios = [];
+			try {
+				for (let sIdx = 0; sIdx < scenes.length; sIdx++) {
+					const sc = scenes[sIdx];
+					const scPlayDur = Math.max(
+						0.5,
+						Number(sc.playDuration) || ((Number(sc.end) - Number(sc.start)) / effVideoSpeed)
+					);
+					const cleanScLines =
+						sc?.hasVoice !== false && Array.isArray(sc?.lines)
+							? sc.lines
+								.map((l) => ({ ...l, text: String(l?.text || "").trim() }))
+								.filter((l) => l.text.length > 0)
+							: [];
+
+					if (cleanScLines.length === 0) {
+						sceneAudios.push({ playDuration: scPlayDur, hasVoice: false, parts: [] });
+						continue;
+					}
+
+					const parts = [];
+					for (const line of cleanScLines) {
+						const resolved = resolveVoiceForSpeaker(voiceMap, line, language, chosenVoice);
+						const lineVoice = line.voice || resolved.voice;
+						const linePitch = line.pitch || resolved.pitch || "+0Hz";
+						const isLineBangla = String(lineVoice).startsWith("bn-");
+
+						const res = await generateSpeech({
+							text: line.text,
+							provider: effectiveProvider,
+							voice: lineVoice,
+							apiKey,
+							rate: isLineBangla ? 1.0 : 1.0,
+							pitch: "+0Hz",
+							outputDir: voiceDir,
+						});
+
+						const partPath = path.join(voiceDir, res.fileName);
+						tempFiles.push(partPath, partPath.replace(/\.[^.]+$/, ".vtt"));
+
+						let partDur = Number(res.duration) || 0;
+						try {
+							const probed = await probeVideo(partPath);
+							if (probed.duration > 0) partDur = probed.duration;
+						} catch {}
+						if (partDur <= 0) {
+							partDur = Math.max(0.8, line.text.split(/\s+/).filter(Boolean).length / 2.2);
+						}
+
+						parts.push({
+							line,
+							pitch: linePitch,
+							rateOffset: Number(line.rateOffset ?? resolved.rateOffset) || 0,
+							speakerId: resolved.speakerId,
+							speakerName: line.speakerName || resolved.speakerName,
+							filePath: partPath,
+							rawDuration: partDur,
+							segments: res.segments || [],
+						});
+					}
+
+					const gapDur = 0.14;
+					const gapsTotal = Math.max(0, parts.length - 1) * gapDur;
+					const sumRaw = parts.reduce((s, p) => s + p.rawDuration, 0);
+					const atTargetSpeedDur = sumRaw / effVideoSpeed + gapsTotal;
+					let sceneTempo = effVideoSpeed;
+					if (atTargetSpeedDur > scPlayDur * 0.97) {
+						const fitRatio = sumRaw / Math.max(0.4, scPlayDur * 0.97 - gapsTotal);
+						sceneTempo = Math.max(effVideoSpeed, Math.min(1.52, fitRatio));
+					}
+
+					sceneAudios.push({
+						playDuration: scPlayDur,
+						hasVoice: true,
+						sceneTempo,
+						gapDur,
+						parts,
+					});
+				}
+
+				const mergedFileName = `voice_dialogue_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.mp3`;
+				const mergedPath = path.join(voiceDir, mergedFileName);
+
+				const ffArgs = [];
+				const filterParts = [];
+				const sceneLabels = [];
+				let inputIdx = 0;
+
+				for (let sIdx = 0; sIdx < sceneAudios.length; sIdx++) {
+					const sa = sceneAudios[sIdx];
+					if (!sa.hasVoice || sa.parts.length === 0) {
+						filterParts.push(
+							`aevalsrc=0:d=${sa.playDuration.toFixed(3)}:s=44100:c=stereo,asetpts=PTS-STARTPTS[sc${sIdx}]`
+						);
+						sceneLabels.push(`[sc${sIdx}]`);
+						continue;
+					}
+
+					const turnLabels = [];
+					for (let tIdx = 0; tIdx < sa.parts.length; tIdx++) {
+						const p = sa.parts[tIdx];
+						ffArgs.push("-i", p.filePath);
+						const pf = parsePitchFactor(p.pitch);
+						const turnTempo = Math.max(1.02, Math.min(1.60, sa.sceneTempo + p.rateOffset));
+						const chain = ["aformat=sample_rates=44100:channel_layouts=stereo"];
+						if (Math.abs(pf - 1.0) >= 0.005) {
+							chain.push(`asetrate=${Math.round(44100 * pf)}`, "aresample=44100");
+							chain.push(`atempo=${Math.max(0.6, Math.min(1.85, turnTempo / pf)).toFixed(4)}`);
+						} else {
+							chain.push(`atempo=${turnTempo.toFixed(4)}`);
+						}
+						chain.push("asetpts=PTS-STARTPTS");
+						filterParts.push(`[${inputIdx}:a]${chain.join(",")}[s${sIdx}_t${tIdx}]`);
+						turnLabels.push(`[s${sIdx}_t${tIdx}]`);
+						if (tIdx < sa.parts.length - 1) {
+							filterParts.push(
+								`aevalsrc=0:d=${sa.gapDur}:s=44100:c=stereo,asetpts=PTS-STARTPTS[s${sIdx}_g${tIdx}]`
+							);
+							turnLabels.push(`[s${sIdx}_g${tIdx}]`);
+						}
+						inputIdx++;
+					}
+
+					if (turnLabels.length > 1) {
+						filterParts.push(`${turnLabels.join("")}concat=n=${turnLabels.length}:v=0:a=1[scraw${sIdx}]`);
+					} else {
+						filterParts.push(`${turnLabels[0]}acopy[scraw${sIdx}]`);
+					}
+					filterParts.push(
+						`[scraw${sIdx}]apad=whole_dur=${sa.playDuration.toFixed(3)},atrim=0:${sa.playDuration.toFixed(3)},asetpts=PTS-STARTPTS[sc${sIdx}]`
+					);
+					sceneLabels.push(`[sc${sIdx}]`);
+				}
+
+				if (sceneLabels.length > 1) {
+					filterParts.push(`${sceneLabels.join("")}concat=n=${sceneLabels.length}:v=0:a=1[aout]`);
+				} else {
+					filterParts.push(`${sceneLabels[0]}acopy[aout]`);
+				}
+
+				ffArgs.push(
+					"-filter_complex", filterParts.join(";"),
+					"-map", "[aout]",
+					"-c:a", "libmp3lame",
+					"-b:a", "192k",
+					"-y",
+					mergedPath
+				);
+				await runFFmpeg(ffArgs);
+
+				let totalDur = 0;
+				try {
+					const finalMeta = await probeVideo(mergedPath);
+					totalDur = finalMeta.duration || 0;
+				} catch {}
+
+				// Build scene-exact caption segments (only for scenes that actually have voice!)
+				const mergedSegments = [];
+				let sceneCursor = 0;
+				const spokenSpeakerIds = new Set();
+				for (const sa of sceneAudios) {
+					if (sa.hasVoice && sa.parts.length > 0) {
+						let lineCursor = sceneCursor;
+						for (let tIdx = 0; tIdx < sa.parts.length; tIdx++) {
+							const p = sa.parts[tIdx];
+							spokenSpeakerIds.add(p.speakerId);
+							const turnTempo = Math.max(1.02, Math.min(1.60, sa.sceneTempo + p.rateOffset));
+							const scaledTurnDur = p.rawDuration / turnTempo;
+							let segs = p.segments;
+							if (!Array.isArray(segs) || segs.length === 0) {
+								segs = generateAutoCaptions({
+									text: p.line.text,
+									duration: p.rawDuration,
+									wordsPerSegment: 3,
+								});
+							}
+							const maxEnd = sceneCursor + sa.playDuration;
+							for (const seg of segs) {
+								const sTime = Math.min(maxEnd - 0.15, lineCursor + (Number(seg.start) || 0) / turnTempo);
+								const eTime = Math.min(maxEnd, Math.max(sTime + 0.15, lineCursor + (Number(seg.end) || 0.4) / turnTempo));
+								mergedSegments.push({
+									...seg,
+									speakerId: p.speakerId,
+									speakerName: p.speakerName,
+									start: Number(sTime.toFixed(2)),
+									end: Number(eTime.toFixed(2)),
+								});
+							}
+							lineCursor += scaledTurnDur + (tIdx < sa.parts.length - 1 ? sa.gapDur : 0);
+						}
+					}
+					sceneCursor += sa.playDuration;
+				}
+
+				if (totalDur <= 0) totalDur = sceneCursor;
+				const srt = convertSegmentsToSRT(mergedSegments);
+
+				return NextResponse.json({
+					success: true,
+					fileName: mergedFileName,
+					url: `/voiceovers/${mergedFileName}`,
+					filePath: mergedPath,
+					sceneSynced: true,
+					source: `Scene-Synced Character Voice (${spokenSpeakerIds.size} voices at ${effVideoSpeed.toFixed(2)}x)`,
+					speakerCount: spokenSpeakerIds.size,
+					segments: mergedSegments,
+					srt,
+					duration: totalDur,
+					text: allSceneLines.map((l) => `${l.speakerName || l.speakerId}: ${l.text}`).join("\n"),
+				});
+			} finally {
+				for (const tmp of tempFiles) {
+					await fs.unlink(tmp).catch(() => {});
+				}
+			}
 		}
 
 		// 2A. Multi-Character Dialogue Synthesis (Stitches distinct character voices in sequence)
@@ -137,13 +404,6 @@ export async function POST(request) {
 						segments: res.segments || [],
 					});
 				}
-
-				const parsePitchFactor = (pitchStr) => {
-					const m = String(pitchStr || "+0Hz").match(/^([+-]?\d+)/);
-					const hz = m ? Number.parseInt(m[1], 10) : 0;
-					if (!hz || Math.abs(hz) < 3) return 1.0;
-					return Math.max(0.86, Math.min(1.18, 1 + hz / 150));
-				};
 
 				const mergedFileName = `voice_dialogue_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.mp3`;
 				const mergedPath = path.join(voiceDir, mergedFileName);
