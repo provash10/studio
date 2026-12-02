@@ -164,19 +164,37 @@ Output ONLY the clean spoken script words. No timestamps, no headers, no quotati
 			}
 		}
 
-		// (B) Built-in High-Retention Template Fallback (Full Video Length)
+		// (B) Built-in High-Retention Template Fallback (Full Video Length, Zero Repetition)
 		const topic = prompt || videoTitle || "এই অবিশ্বাস্য মুহূর্তটি";
 		let generatedScript = "";
 
 		if (language === "bn") {
-			generatedScript = `ভিডিওর শুরুতেই লক্ষ্য করুন কি অবিশ্বাস্য এক দৃশ্য ফুটে উঠছে! ${topic} প্রথম দেখায় নিতান্তই সাধারণ মনে হলেও কিছুক্ষণের মধ্যেই চরম উত্তেজনা সৃষ্টি হতে চলেছে। দৃশ্যের গতি ক্রমশ বাড়তে থাকে এবং এক অভাবনীয় নাটকীয় মোড় নেয়! চারপাশের তীব্র ঝাঁকুনি আর বিশৃঙ্খলার মাঝে পরিস্থিতি পুরোপুরি নিয়ন্ত্রণের বাইরে চলে যায়।`;
-			while (generatedScript.split(/\s+/).filter(Boolean).length < targetWords) {
-				generatedScript += " প্রতিটি মুহূর্তেই উত্তেজনা আরও বেড়ে চলেছে এবং শেষ পর্যন্ত অসাধারণ এক চমক অপেক্ষা করছে!";
+			const bnExtras = [
+				`ভিডিওর শুরুতেই লক্ষ্য করুন কি অবিশ্বাস্য এক দৃশ্য ফুটে উঠছে!`,
+				`${topic} প্রথম দেখায় নিতান্তই সাধারণ মনে হলেও কিছুক্ষণের মধ্যেই পুরো আবহ পাল্টে যায়।`,
+				`দৃশ্যের গতি ক্রমশ বাড়তে থাকে এবং এক অভাবনীয় নাটকীয় মোড় নেয়!`,
+				`চারপাশের পরিবর্তন ও প্রতিটি ফ্রেমের নিখুঁত ডিটেইল দর্শকের নজর আটকে রাখে।`,
+				`একটু পরই এমন এক মুহূর্ত আসে যা পুরো পরিস্থিতিকে আরও রোমাঞ্চকর করে তোলে।`,
+				`লক্ষ্য করলে দেখা যায় প্রতিটি সেকেন্ডেই গল্পটি দারুণভাবে এগিয়ে যাচ্ছে।`,
+				`শেষের দিকে এসে সব মিলিয়ে তৈরি হয় এক দারুণ চমক ও চূড়ান্ত পরিণতি!`,
+			];
+			for (const line of bnExtras) {
+				if (generatedScript.split(/\s+/).filter(Boolean).length >= targetWords) break;
+				generatedScript = `${generatedScript} ${line}`.trim();
 			}
 		} else {
-			generatedScript = `Right from the opening seconds, something completely unbelievable is about to happen! At first glance, ${topic} looked like an ordinary moment, but tension quickly starts to build up. Watch closely as the action accelerates and takes an unexpected, dangerous turn.`;
-			while (generatedScript.split(/\s+/).filter(Boolean).length < targetWords) {
-				generatedScript += " Every passing second brings even more intensity right up until the unforgettable final moment!";
+			const enExtras = [
+				`Right from the opening seconds, something completely gripping begins to unfold!`,
+				`At first glance, ${topic} looks like an ordinary moment, but tension quickly starts building up.`,
+				`Watch closely as the pace accelerates and takes a surprising turn frame by frame.`,
+				`Notice every small shift in motion that carries the energy deeper into the scene.`,
+				`Right around the middle, the atmosphere peaks into an intense turning point.`,
+				`As we head into the final stretch, everything aligns for the main reveal.`,
+				`Stay tuned through the very last second for a crisp, memorable finish!`,
+			];
+			for (const line of enExtras) {
+				if (generatedScript.split(/\s+/).filter(Boolean).length >= targetWords) break;
+				generatedScript = `${generatedScript} ${line}`.trim();
 			}
 		}
 

@@ -635,11 +635,13 @@ export async function POST(request) {
 				`volume=${vVol.toFixed(2)}`,
 			];
 			const desiredSpan = Math.max(0.5, spanDur * 0.97);
-			if (vDur > desiredSpan) {
-				const tempo = Math.min(1.42, vDur / desiredSpan);
+			if (vDur > spanDur * 0.98) {
+				// Speed up cleanly (up to 1.68x across valid atempo range [0.5, 2.0]) so voice never cuts off mid-word
+				const tempo = Math.min(1.68, vDur / desiredSpan);
 				chain.push(`atempo=${tempo.toFixed(3)}`);
 			} else if (vDur > 0 && vDur < spanDur * 0.90) {
-				const tempo = Math.max(0.84, vDur / desiredSpan);
+				// Gentle slow-down capped at 0.90x to preserve natural voice timbre while closing short gaps
+				const tempo = Math.max(0.90, vDur / desiredSpan);
 				chain.push(`atempo=${tempo.toFixed(3)}`);
 			}
 			chain.push(

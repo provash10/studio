@@ -138,6 +138,41 @@ export async function extractKeyFrames(
 /**
  * Builds dynamic multi-scene script for full video duration if AI is offline
  */
+function buildUniqueFillerAddition(existingText, minWords, language, usedSet = null) {
+	const bank = language === "bn"
+		? [
+			"প্রতিটি ফ্রেমেই ফুটে উঠছে দৃশ্যের স্বাভাবিক গতি ও ছন্দ।",
+			"ক্যামেরার অ্যাঙ্গেল পরিবর্তনের সাথে সাথে পুরো আবহটি আরও জীবন্ত হয়ে ওঠে।",
+			"লক্ষ্য করলে দেখা যায় প্রতিটি ছোট ডিটেইল পুরো গল্পকে এগিয়ে নিচ্ছে।",
+			"দৃশ্যের এই ধারাবাহিকতা দর্শকের মনোযোগ শেষ পর্যন্ত ধরে রাখে।",
+			"সময় গড়ানোর সাথে সাথে পরিস্থিতি এক নতুন মাত্রায় পৌঁছে যাচ্ছে।",
+			"পুরো অংশটুকু একসাথে দেখলে এর আসল সৌন্দর্য ও গতি বোঝা যায়।",
+			"শেষ মুহূর্ত পর্যন্ত এই ছন্দ বজায় থাকায় ভিডিওটি আরও আকর্ষণীয় লাগছে।",
+			"আর ঠিক এইভাবেই পুরো ঘটনাটি তার চূড়ান্ত পরিণতির দিকে এগিয়ে যায়।",
+		]
+		: [
+			"Notice how every single visual transition keeps the natural rhythm moving forward.",
+			"As the camera angle shifts, even smaller details start bringing the moment to life.",
+			"Each passing frame adds another clear layer to how the whole sequence unfolds.",
+			"Watch the timing here—the pacing smoothly carries attention right into the next beat.",
+			"Everything builds together step by step as the momentum settles into place.",
+			"Seeing the full progression frame by frame makes the contrast stand out even more.",
+			"Right toward the finish, the energy balances out cleanly for a satisfying close.",
+			"And that brings the entire sequence to a crisp, natural conclusion right on cue.",
+		];
+
+	let text = existingText;
+	let words = text.split(/\s+/).filter(Boolean);
+	for (const line of bank) {
+		if (words.length >= minWords) break;
+		if (text.includes(line) || (usedSet && usedSet.has(line))) continue;
+		text = `${text} ${line}`.trim();
+		if (usedSet) usedSet.add(line);
+		words = text.split(/\s+/).filter(Boolean);
+	}
+	return text;
+}
+
 function buildFullDurationFallbackScript({ duration, language, topic }) {
 	const wordsPerSec = language === "bn" ? 2.15 : 2.65;
 	const availableSec = Math.max(3, (Number(duration) || 30) - 0.5);
@@ -153,11 +188,7 @@ function buildFullDurationFallbackScript({ duration, language, topic }) {
 			`ঠিক এই মুহূর্তে দৃশ্যটি আরও আকর্ষণীয় ও রোমাঞ্চকর হয়ে ওঠে।`,
 			`শেষ সেকেন্ড পর্যন্ত প্রতিটি মুহূর্ত উপভোগ করার মতো এক অনন্য দৃশ্যপট!`,
 		];
-		let result = bnSentences.join(" ");
-		while (result.split(/\s+/).length < targetWords) {
-			result += ` পুরো ভিডিও জুড়েই যেন লুকিয়ে রয়েছে এক দারুণ চমক যা দর্শকদের শেষ পর্যন্ত ধরে রাখে।`;
-		}
-		return result;
+		return buildUniqueFillerAddition(bnSentences.join(" "), targetWords, "bn");
 	}
 
 	const enSentences = [
@@ -168,11 +199,7 @@ function buildFullDurationFallbackScript({ duration, language, topic }) {
 		`As we reach the climax, the momentum hits its absolute peak.`,
 		`Make sure to watch all the way to the final second to experience the full story!`,
 	];
-	let result = enSentences.join(" ");
-	while (result.split(/\s+/).length < targetWords) {
-		result += ` Every moment keeps viewers glued to the screen until the very final frame.`;
-	}
-	return result;
+	return buildUniqueFillerAddition(enSentences.join(" "), targetWords, "en");
 }
 
 /**
@@ -360,24 +387,8 @@ STRICT FORMAT RULES:
 								console.warn("Continuation request note:", cErr.message);
 							}
 
-							// If still short, pad with varied high-retention narration until reaching targetWords
-							const extraLines = language === "bn"
-								? [
-									"এই দৃশ্যের প্রতিটি মুহূর্তেই যেন বাড়তে থাকে চরম উত্তেজনা ও কৌতূহল।",
-									"দেখুন কীভাবে পুরো পরিস্থিতি দ্রুত বদলে গিয়ে এক দারুণ ক্লাইম্যাক্সের দিকে এগিয়ে যাচ্ছে।",
-									"শেষ সেকেন্ড পর্যন্ত নজর রাখুন, কারণ সামনেই অপেক্ষা করছে আসল চমক!",
-								]
-								: [
-									"Every single second keeps building up even more tension and visual excitement.",
-									"Watch closely as the entire situation shifts rapidly toward an unforgettable climax.",
-									"Stay tuned right up to the final frame because the biggest surprise happens at the very end!",
-								];
-							let extraIdx = 0;
-							while (words.length < minWords && extraIdx < 12) {
-								text = `${text} ${extraLines[extraIdx % extraLines.length]}`.trim();
-								words = text.split(/\s+/).filter(Boolean);
-								extraIdx++;
-							}
+							// If still short, pad with non-repeating sentences once only (no repeated loops)
+							text = buildUniqueFillerAddition(text, minWords, language);
 						}
 
 						return {
@@ -890,6 +901,7 @@ Return ONLY valid JSON with NO markdown fences or extra text:
 									narratorVoice,
 								});
 
+								const usedClipPads = new Set();
 								const scripts = clipSpecs.map((spec, idx) => {
 									const found = rawClips.find((c) => Number(c.clipIndex) === idx) || rawClips[idx];
 									let lines = Array.isArray(found?.lines)
@@ -918,23 +930,29 @@ Return ONLY valid JSON with NO markdown fences or extra text:
 									if (lines.length === 0) {
 										lines = buildDialogueClipFallback(spec, idx, clipSpecs.length, language, mode, voiceMap);
 									} else {
-										let totalWords = lines.reduce((sum, l) => sum + l.text.split(/\s+/).filter(Boolean).length, 0);
-										const padLines = language === "bn"
-											? [
-												"তুমি কি সত্যিই এটা ভাবছো, নাকি সামনে আরও কিছু বাকি?",
-												"একটু অপেক্ষা করো, এখনই আসল ব্যাপারটা বোঝা যাবে!",
-											]
-											: [
-												"Wait a second, did you really see what just happened?",
-												"Hold on, look right there—this changes everything!",
-											];
-										let pIdx = 0;
-										while (totalWords < spec.minWords && pIdx < 4) {
+										const totalWords = lines.reduce((sum, l) => sum + l.text.split(/\s+/).filter(Boolean).length, 0);
+										// Only top up genuinely under-length dialogue (>18% short) with unique non-repeating lines
+										if (totalWords < spec.minWords * 0.82) {
+											const uniqueDialogueExtras = language === "bn"
+												? [
+													"তুমি ঠিকই বলেছো, সামনে কী হচ্ছে চলো কাছ থেকে দেখি!",
+													"একদম চুপ করে দেখো, পুরো ব্যাপারটা এখনি পরিষ্কার হবে।",
+													"সময় নষ্ট না করে দ্রুত পরের পদক্ষেপ নাও!",
+													"এই মুহূর্তটা সত্যিই সবার ধারণার বাইরে ছিল।",
+												]
+												: [
+													"Look right over there—something unexpected is unfolding fast!",
+													"Stay focused, the next few seconds decide everything!",
+													"Nobody around here expected things to turn like this.",
+													"Hold tight, watch how this whole moment resolves right now!",
+												];
 											const lastLine = lines[lines.length - 1];
-											const extra = padLines[pIdx % padLines.length];
-											lastLine.text = `${lastLine.text} ${extra}`.trim();
-											totalWords += extra.split(/\s+/).filter(Boolean).length;
-											pIdx++;
+											for (const cand of uniqueDialogueExtras) {
+												if (usedClipPads.has(cand) || lastLine.text.includes(cand)) continue;
+												lastLine.text = `${lastLine.text} ${cand}`.trim();
+												usedClipPads.add(cand);
+												break;
+											}
 										}
 									}
 
@@ -1062,6 +1080,7 @@ Return ONLY a valid JSON array of ${clipSpecs.length} objects with NO markdown f
 					if (jsonMatch) {
 						const parsed = JSON.parse(jsonMatch[0]);
 						if (Array.isArray(parsed) && parsed.length > 0) {
+							const usedNarratorPads = new Set();
 							const scripts = clipSpecs.map((spec, idx) => {
 								const found = parsed.find((p) => Number(p.clipIndex) === idx) || parsed[idx];
 								let text = String(found?.script || "")
@@ -1070,25 +1089,8 @@ Return ONLY a valid JSON array of ${clipSpecs.length} objects with NO markdown f
 									.trim();
 								if (!text) {
 									text = buildSingleClipFallback(spec, idx, clipSpecs.length, language, mode);
-								} else {
-									let wList = text.split(/\s+/).filter(Boolean);
-									const padPool = language === "bn"
-										? [
-											"প্রতিটি মুহূর্তেই দৃশ্যটি আরও আকর্ষণীয় হয়ে উঠছে!",
-											"দেখুন কীভাবে পরের ঘটনাটির দিকে সব এগিয়ে যাচ্ছে।",
-											"শেষ পর্যন্ত প্রতিটি সেকেন্ডই রোমাঞ্চে ভরা!",
-										]
-										: [
-											"Every passing second makes the action even more intense!",
-											"Watch how the momentum builds right into the next moment.",
-											"Don't miss a single second of what happens next!",
-										];
-									let pIdx = 0;
-									while (wList.length < spec.minWords && pIdx < 6) {
-										text = `${text} ${padPool[pIdx % padPool.length]}`.trim();
-										wList = text.split(/\s+/).filter(Boolean);
-										pIdx++;
-									}
+								} else if (text.split(/\s+/).filter(Boolean).length < spec.minWords * 0.85) {
+									text = buildUniqueFillerAddition(text, spec.minWords, language, usedNarratorPads);
 								}
 								return {
 									clipIndex: idx,
@@ -1187,24 +1189,44 @@ function buildSingleClipFallback(spec, idx, total, language, mode) {
 	let base = "";
 
 	if (language === "bn") {
+		const midBn = [
+			`এরপরই দৃশ্যপট আরও রোমাঞ্চকর হয়ে ওঠে—লক্ষ্য করুন পরিস্থিতি কীভাবে বদলে যাচ্ছে।`,
+			`ঠিক এই অংশে গতির পরিবর্তন ও নতুন মোড় পুরো ঘটনাকে অন্য উচ্চতায় নিয়ে যায়।`,
+			`প্রতিটি পদক্ষেপেই এখন উত্তেজনা বাড়ছে, চোখ সরানো দায়!`,
+		];
 		if (mode === "short") {
-			base = `দেখুন এই মুহূর্তে কী অসাধারণ এক দৃশ্য ঘটে! প্রতিটি সেকেন্ডেই উত্তেজনা বাড়ছে, যা শেষ পর্যন্ত না দেখলে বিশ্বাসই করবেন না!`;
+			const shortBn = [
+				`দেখুন এই মুহূর্তে কী অসাধারণ এক দৃশ্য ঘটে—যা শেষ পর্যন্ত না দেখলে বিশ্বাসই করবেন না!`,
+				`এই কয়েক সেকেন্ডের ভেতরেই এমন এক চমক আছে যা পুরো দৃশ্য বদলে দেয়!`,
+				`লক্ষ্য করুন ঠিক এখানেই কীভাবে সব হিসাব পাল্টে যায়!`,
+			];
+			base = shortBn[idx % shortBn.length];
 		} else if (isFirst) {
 			base = `ভিডিওর শুরুতেই লক্ষ্য করুন দারুণ এক মুহূর্ত! দৃশ্যটি সাধারণ মনে হলেও সামনে যা ঘটছে তা আপনাকে অবাক করবে।`;
 		} else if (isLast) {
 			base = `এবং ঠিক শেষ মুহূর্তে এসে পুরো ঘটনাটির চূড়ান্ত পরিণতি দেখা যায়, যা সত্যিই অসাধারণ একটি সমাপ্তি!`;
 		} else {
-			base = `এরপরই দৃশ্যপট আরও রোমাঞ্চকর হয়ে ওঠে! লক্ষ্য করুন ঠিক এই মুহূর্তে পরিস্থিতি কীভাবে বদলে যাচ্ছে।`;
+			base = midBn[(idx - 1) % midBn.length];
 		}
 	} else {
+		const midEn = [
+			`Right after that moment, the action steps up even further as the scene shifts rapidly.`,
+			`Here is where the momentum turns and changes the direction of the entire sequence.`,
+			`Look at how every subtle movement builds directly toward the next big reveal!`,
+		];
 		if (mode === "short") {
-			base = `Watch closely what unfolds right here in this incredible moment! Every second builds up to an unforgettable payoff!`;
+			const shortEn = [
+				`Watch closely what unfolds right here—every second builds up to an unforgettable payoff!`,
+				`In just a few seconds, this exact moment shifts everything you thought would happen!`,
+				`Keep your eyes right here because the turning point hits out of nowhere!`,
+			];
+			base = shortEn[idx % shortEn.length];
 		} else if (isFirst) {
 			base = `Right from the opening scene, something remarkable begins to unfold—watch closely as the momentum starts building.`;
 		} else if (isLast) {
 			base = `And finally, everything comes together in this dramatic conclusion that brings the whole story to a thrilling finish!`;
 		} else {
-			base = `Right after that moment, the action steps up even further! Watch how the scene shifts in the next instant.`;
+			base = midEn[(idx - 1) % midEn.length];
 		}
 	}
 

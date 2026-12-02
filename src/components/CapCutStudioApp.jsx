@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import CapCutTopNav from "@/components/CapCutTopNav";
 import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
@@ -113,6 +113,16 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [syncVoiceSpeed, setSyncVoiceSpeed] = useState(true);
 	const [creatingStatus, setCreatingStatus] = useState("");
 	const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
+	const previewVoiceAudioRef = useRef(null);
+	const stopSampleVoiceAudio = () => {
+		try {
+			if (previewVoiceAudioRef.current) {
+				previewVoiceAudioRef.current.pause();
+				previewVoiceAudioRef.current.currentTime = 0;
+				previewVoiceAudioRef.current = null;
+			}
+		} catch {}
+	};
 	// Auto Clipper Narration Mode: 'dialogue' (Multi-Character) | 'narrator' (Single Storyteller)
 	const [autoClipVoiceMode, setAutoClipVoiceMode] = useState("dialogue");
 	const [detectedCharacters, setDetectedCharacters] = useState([]);
@@ -418,35 +428,44 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 
 		const actualDur = Number(ttsData.duration) || 0;
-		if (actualDur > 0 && targetPlayDur >= 4 && actualDur < targetPlayDur * 0.80) {
-			const missingSec = Math.max(2, targetPlayDur * 0.93 - actualDur);
+		if (actualDur > 0 && targetPlayDur >= 5 && actualDur < targetPlayDur * 0.72) {
+			const missingSec = Math.max(2, targetPlayDur * 0.90 - actualDur);
 			const wps = isBn ? 2.1 : 2.6;
 			const neededWords = Math.round(missingSec * wps);
 			const fillers = isDialogue
 				? isBn
 					? [
-						"তুমি ঠিকই বলেছো, এখনই আসল ঘটনাটি ঘটতে যাচ্ছে!",
+						"তুমি ঠিকই বলেছো, সামনে কী হচ্ছে চলো কাছ থেকে দেখি!",
 						"একটু লক্ষ্য করো, প্রতিটি মুহূর্তেই দৃশ্যটা আরও রোমাঞ্চকর হচ্ছে!",
+						"সময় নষ্ট না করে দেখো পুরো পরিস্থিতি কোন দিকে যাচ্ছে!",
+						"সত্যি বলতে এমন মোড় কেউ আগে কল্পনাই করেনি!",
 					]
 					: [
 						"You're totally right, look what's happening right in this moment!",
 						"Hold on and watch closely—the scene gets even more intense right here!",
+						"Look right over there, everything changes in the next instant!",
+						"Nobody expected this scene to take such a surprising turn!",
 					]
 				: isBn
 					? [
 						"দৃশ্যটির প্রতিটি মুহূর্তেই যেন বাড়তে থাকে চরম উত্তেজনা ও কৌতূহল।",
-						"দেখুন কীভাবে শেষ মুহূর্ত পর্যন্ত পুরো ঘটনাটি এক অসাধারণ মোড় নেয়।",
-						"শেষ সেকেন্ড পর্যন্ত নজর রাখুন, কারণ সামনেই অপেক্ষা করছে আসল চমক!",
+						"দেখুন কীভাবে পুরো ঘটনাটি এক নতুন নাটকীয় মোড়ের দিকে এগিয়ে যাচ্ছে।",
+						"ক্যামেরার প্রতিটি ফ্রেম ধরে এগোলে এই পরিবর্তনের আসল ছন্দ বোঝা যায়।",
+						"শেষ সেকেন্ড পর্যন্ত নজর রাখুন, কারণ সামনেই অপেক্ষা করছে আসল সমাপ্তি!",
 					]
 					: [
-						"Every single moment keeps building up even more tension and excitement right to the finish.",
-						"Watch closely as the final seconds reveal the most dramatic part of the whole scene!",
-						"Stay tuned until the very last frame to experience the full story unfold.",
+						"Every single moment keeps building up clear visual momentum toward the finish.",
+						"Watch closely as the transition reveals the most striking detail of the scene.",
+						"Notice how every camera shift guides your attention cleanly through the action.",
+						"Stay tuned right until the final frame to experience the complete sequence.",
 					];
 			let added = 0;
-			let fIdx = 0;
-			while (added < neededWords && fIdx < 8) {
-				const line = fillers[fIdx % fillers.length];
+			for (const line of fillers) {
+				if (added >= neededWords) break;
+				const currentCheck = isDialogue && workingLines.length > 0
+					? workingLines.map((wl) => wl.text).join(" ")
+					: finalText;
+				if (currentCheck.includes(line)) continue;
 				if (isDialogue && workingLines.length > 0) {
 					const lastIdx = workingLines.length - 1;
 					workingLines[lastIdx] = {
@@ -457,13 +476,14 @@ export default function CapCutStudioApp({ category = "main" }) {
 					finalText = `${finalText} ${line}`.trim();
 				}
 				added += line.split(/\s+/).filter(Boolean).length;
-				fIdx++;
 			}
-			const retryData = await synthOnce({ txt: finalText, dialogueLines: workingLines });
-			if (retryData?.success && retryData.fileName) {
-				ttsData = retryData;
-				if (isDialogue && retryData.text) {
-					finalText = retryData.text;
+			if (added > 0) {
+				const retryData = await synthOnce({ txt: finalText, dialogueLines: workingLines });
+				if (retryData?.success && retryData.fileName) {
+					ttsData = retryData;
+					if (isDialogue && retryData.text) {
+						finalText = retryData.text;
+					}
 				}
 			}
 		}
@@ -890,10 +910,15 @@ export default function CapCutStudioApp({ category = "main" }) {
 					}
 				}
 
-				// Auto-play sound sample immediately so user hears it!
+				// Play a single tracked voice sample (stops any old sample so audio never doubles/repeats)
+				stopSampleVoiceAudio();
 				try {
 					const audio = new Audio(`/voiceovers/${ttsData.fileName}`);
 					audio.volume = 1.0;
+					previewVoiceAudioRef.current = audio;
+					audio.onended = () => {
+						if (previewVoiceAudioRef.current === audio) previewVoiceAudioRef.current = null;
+					};
 					audio.play().catch(() => {});
 				} catch {}
 			} else {
@@ -984,6 +1009,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 			alert("Please import or select a video first!");
 			return;
 		}
+		stopSampleVoiceAudio();
 
 		setIsCreatingVideo(true);
 		setErrorMessage("");
@@ -1653,6 +1679,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 						onTimeUpdate={(t) => setCurrentTime(t)}
 						onDurationChange={(d) => setDuration(d)}
 						seekTime={seekTime}
+						autoTrim40s={autoTrim40s}
+						trimStart={trimStart}
+						trimEnd={trimEnd}
+						onStopSampleAudio={stopSampleVoiceAudio}
 						// Voice & Audio Multi-Track Controls
 						voiceoverFileName={voiceoverFileName}
 						voiceoverEnabled={voiceoverEnabled}

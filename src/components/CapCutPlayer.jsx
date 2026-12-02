@@ -49,6 +49,10 @@ export default function CapCutPlayer({
 	onTimeUpdate,
 	onDurationChange,
 	seekTime = null,
+	autoTrim40s = false,
+	trimStart = 0,
+	trimEnd = 0,
+	onStopSampleAudio,
 	// Audio multi-track synchronization
 	voiceoverFileName = null,
 	voiceoverEnabled = true,
@@ -75,6 +79,7 @@ export default function CapCutPlayer({
 	const bgmAudioRef = useRef(null);
 	const canvasRef = useRef(null);
 	const [isPlaying, setIsPlaying] = useState(false);
+	const [previewDuration, setPreviewDuration] = useState(0);
 	const [previewToast, setPreviewToast] = useState(false);
 	const [isDraggingText, setIsDraggingText] = useState(false);
 
@@ -180,6 +185,31 @@ export default function CapCutPlayer({
 
 	const isCopyrightFreeActive = previewMode === "copyright_free" && Boolean(processedVideoUrl);
 	const activeVideoSrc = isCopyrightFreeActive ? processedVideoUrl : videoUrl;
+	const displayDuration = isCopyrightFreeActive && previewDuration > 0 ? previewDuration : duration;
+	const voiceOffsetBase = category !== "long" && autoTrim40s ? (Number(trimStart) || 0) : 0;
+	const activeRawSpan =
+		category !== "long" && autoTrim40s && trimEnd > trimStart
+			? trimEnd - trimStart
+			: Math.max(1, Number(duration) || 30);
+
+	const getVoiceSyncMetrics = () => {
+		const effectiveRate = Number(videoSpeed) || 1.0;
+		const vAudio = voiceAudioRef.current;
+		if (!vAudio || !Number.isFinite(vAudio.duration) || vAudio.duration <= 0) {
+			return { voiceRate: effectiveRate, timeScale: 1.0 };
+		}
+		const targetPlaySpan = Math.max(1, activeRawSpan / effectiveRate);
+		let ratio = 1.0;
+		if (vAudio.duration > targetPlaySpan * 0.98) {
+			ratio = Math.min(1.55, vAudio.duration / (targetPlaySpan * 0.97));
+		} else if (vAudio.duration < targetPlaySpan * 0.90) {
+			ratio = Math.max(0.90, vAudio.duration / (targetPlaySpan * 0.96));
+		}
+		return {
+			voiceRate: Math.max(0.5, Math.min(2.0, effectiveRate * ratio)),
+			timeScale: ratio,
+		};
+	};
 
 	const syncAudios = (shouldPlay) => {
 		if (isCopyrightFreeActive) {
@@ -188,20 +218,32 @@ export default function CapCutPlayer({
 			return;
 		}
 
-		const curTime = videoRef.current ? videoRef.current.currentTime : 0;
+		if (shouldPlay && onStopSampleAudio) {
+			onStopSampleAudio();
+		}
 
+		const curTime = videoRef.current ? videoRef.current.currentTime : 0;
 		const effectiveRate = Number(videoSpeed) || 1.0;
 		if (videoRef.current) {
 			videoRef.current.playbackRate = effectiveRate;
 		}
 
-		// 1. Synchronized Voiceover Audio
+		// 1. Synchronized Voiceover Audio (aligned cleanly to trimStart and video duration, never re-looping)
 		if (voiceAudioRef.current && voiceoverFileName && voiceoverEnabled) {
-			voiceAudioRef.current.playbackRate = effectiveRate;
+			const { voiceRate: syncedVoiceRate, timeScale } = getVoiceSyncMetrics();
+			voiceAudioRef.current.playbackRate = syncedVoiceRate;
 			if (shouldPlay) {
-				voiceAudioRef.current.currentTime = curTime;
-				voiceAudioRef.current.volume = 1.0;
-				voiceAudioRef.current.play().catch(() => {});
+				const targetAudioTime = Math.max(0, (curTime - voiceOffsetBase) * timeScale);
+				const vDur = voiceAudioRef.current.duration;
+				if (Number.isFinite(vDur) && vDur > 0 && targetAudioTime >= vDur - 0.08) {
+					voiceAudioRef.current.pause();
+				} else {
+					if (Math.abs((voiceAudioRef.current.currentTime || 0) - targetAudioTime) > 0.25) {
+						voiceAudioRef.current.currentTime = targetAudioTime;
+					}
+					voiceAudioRef.current.volume = 1.0;
+					voiceAudioRef.current.play().catch(() => {});
+				}
 			} else {
 				voiceAudioRef.current.pause();
 			}
@@ -212,7 +254,10 @@ export default function CapCutPlayer({
 			bgmAudioRef.current.playbackRate = effectiveRate;
 			if (shouldPlay) {
 				if (bgmAudioRef.current.duration) {
-					bgmAudioRef.current.currentTime = curTime % bgmAudioRef.current.duration;
+					const targetBgm = curTime % bgmAudioRef.current.duration;
+					if (Math.abs((bgmAudioRef.current.currentTime || 0) - targetBgm) > 0.35) {
+						bgmAudioRef.current.currentTime = targetBgm;
+					}
 				}
 				bgmAudioRef.current.volume = voiceoverFileName ? 0.12 : (bgmVolume || 0.25);
 				bgmAudioRef.current.loop = true;
@@ -227,27 +272,39 @@ export default function CapCutPlayer({
 	useEffect(() => {
 		const rate = Number(videoSpeed) || 1.0;
 		if (videoRef.current) videoRef.current.playbackRate = rate;
-		if (voiceAudioRef.current) voiceAudioRef.current.playbackRate = rate;
+		if (voiceAudioRef.current) {
+			voiceAudioRef.current.playbackRate = getVoiceSyncMetrics().voiceRate;
+		}
 		if (bgmAudioRef.current) bgmAudioRef.current.playbackRate = rate;
-	}, [videoSpeed]);
+	}, [videoSpeed, duration, autoTrim40s, trimStart, trimEnd]);
 
 	useEffect(() => {
 		if (videoRef.current && seekTime !== null) {
 			videoRef.current.currentTime = seekTime;
-			if (voiceAudioRef.current) voiceAudioRef.current.currentTime = seekTime;
-			if (bgmAudioRef.current && bgmAudioRef.current.duration) {
+			if (voiceAudioRef.current && !isCopyrightFreeActive) {
+				const { timeScale } = getVoiceSyncMetrics();
+				const targetAudioTime = Math.max(0, (seekTime - voiceOffsetBase) * timeScale);
+				const vDur = voiceAudioRef.current.duration;
+				if (!Number.isFinite(vDur) || targetAudioTime < vDur) {
+					voiceAudioRef.current.currentTime = targetAudioTime;
+				}
+			}
+			if (bgmAudioRef.current && bgmAudioRef.current.duration && !isCopyrightFreeActive) {
 				bgmAudioRef.current.currentTime = seekTime % bgmAudioRef.current.duration;
 			}
 		}
 	}, [seekTime]);
 
-	// Auto-play when switching preview modes or setting new processed video
+	// Auto-play cleanly when switching preview modes or receiving newly rendered video (onPlay handles syncAudios)
 	useEffect(() => {
 		if (videoRef.current) {
+			if (isCopyrightFreeActive) {
+				if (voiceAudioRef.current) voiceAudioRef.current.pause();
+				if (bgmAudioRef.current) bgmAudioRef.current.pause();
+			}
 			videoRef.current.currentTime = 0;
 			videoRef.current.play().catch(() => {});
 			setIsPlaying(true);
-			syncAudios(true);
 		}
 	}, [previewMode, processedVideoUrl]);
 
@@ -256,11 +313,9 @@ export default function CapCutPlayer({
 		if (videoRef.current.paused) {
 			videoRef.current.play().catch(() => {});
 			setIsPlaying(true);
-			syncAudios(true);
 		} else {
 			videoRef.current.pause();
 			setIsPlaying(false);
-			syncAudios(false);
 		}
 	};
 
@@ -456,24 +511,44 @@ export default function CapCutPlayer({
 									if (videoRef.current && onTimeUpdate) {
 										onTimeUpdate(videoRef.current.currentTime);
 									}
-									// Keep voiceover locked in lock-step with video playback without jitter/stutter
+									// Pause cleanly if voice reached end; NEVER stutter-seek small drift in onTimeUpdate
 									if (videoRef.current && voiceAudioRef.current && !isCopyrightFreeActive && isPlaying) {
-										const diff = Math.abs(voiceAudioRef.current.currentTime - videoRef.current.currentTime);
-										if (diff > 0.45) {
-											voiceAudioRef.current.currentTime = videoRef.current.currentTime;
+										const vDur = voiceAudioRef.current.duration;
+										const { timeScale } = getVoiceSyncMetrics();
+										const targetAudioTime = Math.max(0, (videoRef.current.currentTime - voiceOffsetBase) * timeScale);
+										if (Number.isFinite(vDur) && vDur > 0 && targetAudioTime >= vDur - 0.08) {
+											if (!voiceAudioRef.current.paused) voiceAudioRef.current.pause();
+										} else if (!voiceAudioRef.current.ended && !voiceAudioRef.current.seeking) {
+											const diff = Math.abs((voiceAudioRef.current.currentTime || 0) - targetAudioTime);
+											if (diff > 1.25) {
+												voiceAudioRef.current.currentTime = targetAudioTime;
+											}
 										}
 									}
 								}}
 								onLoadedMetadata={() => {
-									if (videoRef.current && onDurationChange) {
-										onDurationChange(videoRef.current.duration);
+									if (videoRef.current) {
+										const d = videoRef.current.duration;
+										if (isCopyrightFreeActive) {
+											setPreviewDuration(d);
+										} else {
+											setPreviewDuration(0);
+											if (onDurationChange) onDurationChange(d);
+										}
 									}
 								}}
 								onSeeked={() => {
-									if (voiceAudioRef.current && videoRef.current) {
-										voiceAudioRef.current.currentTime = videoRef.current.currentTime;
+									if (voiceAudioRef.current && videoRef.current && !isCopyrightFreeActive) {
+										const { timeScale } = getVoiceSyncMetrics();
+										const targetAudioTime = Math.max(0, (videoRef.current.currentTime - voiceOffsetBase) * timeScale);
+										const vDur = voiceAudioRef.current.duration;
+										if (Number.isFinite(vDur) && targetAudioTime >= vDur) {
+											voiceAudioRef.current.pause();
+										} else {
+											voiceAudioRef.current.currentTime = targetAudioTime;
+										}
 									}
-									if (bgmAudioRef.current && videoRef.current && bgmAudioRef.current.duration) {
+									if (bgmAudioRef.current && videoRef.current && bgmAudioRef.current.duration && !isCopyrightFreeActive) {
 										bgmAudioRef.current.currentTime = videoRef.current.currentTime % bgmAudioRef.current.duration;
 									}
 								}}
@@ -484,12 +559,18 @@ export default function CapCutPlayer({
 								playsInline
 							/>
 
-							{/* Synchronized Live Multi-Track Audio Elements */}
+							{/* Synchronized Live Multi-Track Audio Elements (Always muted/idle when rendered video is active) */}
 							{voiceoverFileName && (
 								<audio
 									ref={voiceAudioRef}
 									key={voiceoverFileName}
 									src={`/voiceovers/${voiceoverFileName}`}
+									muted={isCopyrightFreeActive}
+									onLoadedMetadata={() => {
+										if (voiceAudioRef.current) {
+											voiceAudioRef.current.playbackRate = getVoiceSyncMetrics().voiceRate;
+										}
+									}}
 									preload="auto"
 								/>
 							)}
@@ -498,6 +579,7 @@ export default function CapCutPlayer({
 									ref={bgmAudioRef}
 									key={bgmTrackName}
 									src={`/bgm/${bgmTrackName}`}
+									muted={isCopyrightFreeActive}
 									preload="auto"
 									loop
 								/>
@@ -727,11 +809,11 @@ export default function CapCutPlayer({
 			{/* Scrubber Progress Bar with Playhead Arrow */}
 			<div
 				onClick={(e) => {
-					if (!videoRef.current || duration <= 0) return;
+					if (!videoRef.current || displayDuration <= 0) return;
 					const rect = e.currentTarget.getBoundingClientRect();
 					const clickX = e.clientX - rect.left;
 					const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-					const targetTime = ratio * duration;
+					const targetTime = ratio * displayDuration;
 					videoRef.current.currentTime = targetTime;
 					if (onTimeUpdate) onTimeUpdate(targetTime);
 				}}
@@ -741,7 +823,7 @@ export default function CapCutPlayer({
 				<div
 					className="h-full bg-gradient-to-r from-[#00b4d8] to-[#00e5ff] relative transition-all"
 					style={{
-						width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
+						width: `${displayDuration > 0 ? Math.min(100, (currentTime / displayDuration) * 100) : 0}%`,
 					}}
 				>
 					{/* Playhead Arrow Handle */}
@@ -759,7 +841,7 @@ export default function CapCutPlayer({
 						{formatCapCutTimecode(currentTime)}
 					</span>
 					<span className="text-slate-400 font-medium">
-						{formatCapCutTimecode(duration)}
+						{formatCapCutTimecode(displayDuration)}
 					</span>
 				</div>
 
