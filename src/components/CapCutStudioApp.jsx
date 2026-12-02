@@ -71,7 +71,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [brightness, setBrightness] = useState(category === "magic" ? 0.0 : 0.03);
 	const [contrast, setContrast] = useState(category === "magic" ? 1.0 : 1.05);
 	const [saturation, setSaturation] = useState(category === "magic" ? 1.0 : 1.08);
-	const [muteOriginalAudio, setMuteOriginalAudio] = useState(false); // In Magic, keep original sound by default
+	const [muteOriginalAudio, setMuteOriginalAudio] = useState(category !== "magic"); // Original Voice OFF by default (except Magic mode)
 	const [originalAudioVolume, setOriginalAudioVolume] = useState(1.0); // 1.0 = 100% original sound volume
 	const [bgmEnabled, setBgmEnabled] = useState(true);
 	const [bgmTrackName, setBgmTrackName] = useState(category === "magic" ? "bg2.mp4" : "bg3.mp4");
@@ -93,7 +93,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	// Auto Captions (Subtitles) State
 	const [currentScript, setCurrentScript] = useState("");
 	const [autoCaption, setAutoCaption] = useState({
-		enabled: category !== "magic", // Enabled by default for standard shorts, disabled in magic mode
+		enabled: false, // Caption OFF by default across all modes
 		mode: "auto", // 'auto' (synced from voice/AI) | 'manual' (user-custom captions)
 		style: "typewriter_clean", // 'typewriter_clean' (Font 9 Bold Italic, no border/bg), 'viral_yellow', 'classic_white', 'neon_cyan', 'green_meme'
 		position: "bottom", // 'bottom', 'center', 'top'
@@ -104,7 +104,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	});
 
 	// Voiceover States
-	const [voiceoverEnabled, setVoiceoverEnabled] = useState(category !== "magic");
+	const [voiceoverEnabled, setVoiceoverEnabled] = useState(false); // AI Voice OFF by default across all modes
 	const [voiceoverFileName, setVoiceoverFileName] = useState(null);
 	const [voiceoverVolume, setVoiceoverVolume] = useState(1.4);
 	const [voiceProvider, setVoiceProvider] = useState("edge"); // 'edge' (free), 'elevenlabs' (paid), 'system'
@@ -340,12 +340,12 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 	};
 
-	// Auto-populate captions whenever a video is loaded and captions are empty (disabled for magic and long auto-clipper initial load)
+	// Auto-populate captions whenever Caption is ON in Auto mode and segments are empty (disabled for magic and long initial load)
 	useEffect(() => {
-		if (category !== "magic" && category !== "long" && videoFilename && autoCaption.segments.length === 0) {
+		if (category !== "magic" && category !== "long" && videoFilename && autoCaption.enabled && autoCaption.mode !== "manual" && autoCaption.segments.length === 0) {
 			handleGenerateAutoCaptions();
 		}
-	}, [videoFilename, category]);
+	}, [videoFilename, category, autoCaption.enabled, autoCaption.mode]);
 
 	// Batch / Bulk Video Upload Handler
 	const handleBatchUpload = (files) => {
@@ -702,7 +702,6 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setVoiceoverFileName(null);
-		setVoiceoverEnabled(true);
 		setPreviewMode("raw");
 		setCurrentTime(0);
 		setSeekTime(null);
@@ -745,14 +744,13 @@ export default function CapCutStudioApp({ category = "main" }) {
 					});
 				}
 
-				// Automatically generate timed auto captions immediately on upload (non-magic only),
-				// or auto-detect highlight clips in Auto Clipper ('long') category
+				// Auto-detect highlight clips in Auto Clipper ('long') category; keep Caption OFF until user turns it ON
 				if (category === "long") {
 					setHighlightClips([]);
 					setHighlightDetectSource("");
 					setDetectedCharacters([]);
 					handleDetectHighlights(data.filename, aspectRatio === "9:16" ? "short" : "long", file.name);
-				} else if (category !== "magic") {
+				} else if (category !== "magic" && autoCaption.enabled && autoCaption.mode !== "manual") {
 					handleGenerateAutoCaptions(data.filename, videoDur);
 				}
 			} else {
