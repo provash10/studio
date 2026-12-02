@@ -1,6 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  /* config options here */
+  async redirects() {
+    return [
+      {
+        source: "/long",
+        destination: "/auto-clipper",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
