@@ -46,6 +46,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	// Left Editing Checklist States
 	const [blackBgLayer, setBlackBgLayer] = useState(category === "magic" ? false : true); // black.jpg solid layer (disabled in magic mode)
 	const [videoScale, setVideoScale] = useState(category === "magic" ? 100 : 94); // 100% scale in magic, 94% scale in copyright mode
+	const [videoPosition, setVideoPosition] = useState({ x: 0, y: 0 }); // Canvas pan offset (% of frame width/height)
 	const [overlayChroma, setOverlayChroma] = useState(category === "magic" ? false : true);
 	const [autoTrim40s, setAutoTrim40s] = useState(false);
 	const [trimStart, setTrimStart] = useState(0);
@@ -634,7 +635,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						autoCaption: bCaptions || { enabled: false, segments: [] },
 						mirror: isMagic ? false : mirror,
 						blackBgLayer: isMagic ? false : blackBgLayer,
-						videoScale: isMagic ? 100 : videoScale,
+						videoScale: Number(videoScale) || (isMagic ? 100 : 94),
+						videoPosition: videoPosition || { x: 0, y: 0 },
 						applyZoom: isMagic ? false : applyZoom,
 						seamlessCut25s: isMagic ? false : (editMode === "auto" ? true : Boolean(seamlessCut25s)),
 						colorFilter: isMagic ? "none" : colorFilter,
@@ -702,6 +704,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setVoiceoverFileName(null);
+		setVideoScale(category === "magic" ? 100 : 94);
+		setVideoPosition({ x: 0, y: 0 });
 		setPreviewMode("raw");
 		setCurrentTime(0);
 		setSeekTime(null);
@@ -793,6 +797,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setShortResults([]);
 		setCurrentTime(0);
 		setSeekTime(null);
+		setVideoScale(category === "magic" ? 100 : 94);
+		setVideoPosition({ x: 0, y: 0 });
 	};
 
 	// Clear Rendered Output Handler
@@ -815,6 +821,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setPreviewMode("raw");
+		setVideoScale(category === "magic" ? 100 : 94);
+		setVideoPosition({ x: 0, y: 0 });
 		if (category === "long") {
 			setHighlightClips([]);
 			setHighlightDetectSource("");
@@ -974,7 +982,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 		autoCaption: isMagic ? { enabled: false, segments: [] } : captionObj,
 		mirror: isMagic ? false : mirror,
 		blackBgLayer: isMagic ? false : blackBgLayer,
-		videoScale: isMagic ? 100 : videoScale,
+		videoScale: Number(videoScale) || (isMagic ? 100 : 94),
+		videoPosition: videoPosition || { x: 0, y: 0 },
 		applyZoom: isMagic ? false : applyZoom,
 		seamlessCut25s: isMagic ? false : editMode === "auto" ? true : Boolean(seamlessCut25s),
 		colorFilter: isMagic ? "none" : colorFilter,
@@ -1482,7 +1491,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 					autoCaption: isMagic ? { enabled: false, segments: [] } : captionPayload,
 					mirror: isMagic ? false : mirror,
 					blackBgLayer: isMagic ? false : blackBgLayer,
-					videoScale: isMagic ? 100 : videoScale,
+					videoScale: Number(videoScale) || (isMagic ? 100 : 94),
+					videoPosition: videoPosition || { x: 0, y: 0 },
 					applyZoom: isMagic ? false : applyZoom,
 		seamlessCut25s: isMagic ? false : editMode === "auto" ? true : Boolean(seamlessCut25s),
 					colorFilter: isMagic ? "none" : colorFilter,
@@ -1654,6 +1664,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						setBlackBgLayer={setBlackBgLayer}
 						videoScale={videoScale}
 						setVideoScale={setVideoScale}
+						videoPosition={videoPosition}
+						setVideoPosition={setVideoPosition}
 						overlayChroma={overlayChroma}
 						setOverlayChroma={setOverlayChroma}
 						autoTrim40s={autoTrim40s}
@@ -1741,6 +1753,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 						saturation={saturation}
 						muteOriginalAudio={muteOriginalAudio}
 						videoScale={videoScale}
+						setVideoScale={setVideoScale}
+						videoPosition={videoPosition}
+						setVideoPosition={setVideoPosition}
+						defaultVideoScale={category === "magic" ? 100 : 94}
 						textOverlay={textOverlay}
 						showTextOverlay={showTextOverlay}
 						textPosition={textPosition}
@@ -1842,6 +1858,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						setBlackBgLayer={setBlackBgLayer}
 						videoScale={videoScale}
 						setVideoScale={setVideoScale}
+						videoPosition={videoPosition}
+						setVideoPosition={setVideoPosition}
 						overlayChroma={overlayChroma}
 						setOverlayChroma={setOverlayChroma}
 						currentScript={currentScript}

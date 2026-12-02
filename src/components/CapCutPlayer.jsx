@@ -31,6 +31,10 @@ export default function CapCutPlayer({
 	saturation = 1.08,
 	muteOriginalAudio = true,
 	videoScale = 94,
+	setVideoScale,
+	videoPosition = { x: 0, y: 0 },
+	setVideoPosition,
+	defaultVideoScale = 94,
 	textOverlay = "",
 	showTextOverlay = false,
 	textPosition = { x: 50, y: 12 },
@@ -82,6 +86,11 @@ export default function CapCutPlayer({
 	const [previewDuration, setPreviewDuration] = useState(0);
 	const [previewToast, setPreviewToast] = useState(false);
 	const [isDraggingText, setIsDraggingText] = useState(false);
+	const [naturalDims, setNaturalDims] = useState({ w: 0, h: 0 });
+	const [isHoveringCanvas, setIsHoveringCanvas] = useState(false);
+	const [isPanningVideo, setIsPanningVideo] = useState(false);
+	const [activeResizeHandle, setActiveResizeHandle] = useState(null);
+	const interactionRef = useRef(null);
 
 	// Drag event handlers for positioning text overlay
 	const handleTextMouseDown = (e) => {
@@ -358,7 +367,161 @@ export default function CapCutPlayer({
 		liveFilter += " sepia(0.2) saturate(1.15)";
 	}
 
-	const scaleRatio = videoScale / 100;
+	const scaleRatio = Math.max(0.4, Math.min(3.0, (Number(videoScale) || 100) / 100));
+	const videoPosX = Math.max(-100, Math.min(100, Number(videoPosition?.x) || 0));
+	const videoPosY = Math.max(-100, Math.min(100, Number(videoPosition?.y) || 0));
+	const isResizingVideo = Boolean(activeResizeHandle);
+
+	const aspectNumericMap = {
+		"9:16": 9 / 16,
+		"1:1": 1,
+		"4:3": 4 / 3,
+		"3:4": 3 / 4,
+		"21:9": 21 / 9,
+		"16:9": 16 / 9,
+	};
+	const canvasAspect = aspectNumericMap[aspectRatio] || 16 / 9;
+	const videoNaturalAspect = naturalDims.w > 0 && naturalDims.h > 0 ? naturalDims.w / naturalDims.h : canvasAspect;
+	const fitWidthPct = videoNaturalAspect > canvasAspect ? 100 : (videoNaturalAspect / canvasAspect) * 100;
+	const fitHeightPct = videoNaturalAspect > canvasAspect ? (canvasAspect / videoNaturalAspect) * 100 : 100;
+	const rawBoxW = fitWidthPct * scaleRatio;
+	const rawBoxH = fitHeightPct * scaleRatio;
+	const rawLeftEdge = 50 + videoPosX - rawBoxW / 2;
+	const rawTopEdge = 50 + videoPosY - rawBoxH / 2;
+	const rawRightEdge = rawLeftEdge + rawBoxW;
+	const rawBottomEdge = rawTopEdge + rawBoxH;
+	// Clamp visual handles cleanly inside canvas perimeter when zoomed >100% so all 8 handles stay grabbable
+	const clampedLeft = Math.max(1.5, Math.min(92, rawLeftEdge));
+	const clampedTop = Math.max(1.5, Math.min(92, rawTopEdge));
+	const clampedRight = Math.min(98.5, Math.max(clampedLeft + 6, rawRightEdge));
+	const clampedBottom = Math.min(98.5, Math.max(clampedTop + 6, rawBottomEdge));
+	const isFramingModified =
+		Math.round(Number(videoScale) || defaultVideoScale) !== defaultVideoScale ||
+		Math.abs(videoPosX) > 0.2 ||
+		Math.abs(videoPosY) > 0.2;
+
+	const resetVideoFraming = () => {
+		if (setVideoScale) setVideoScale(defaultVideoScale);
+		if (setVideoPosition) setVideoPosition({ x: 0, y: 0 });
+	};
+
+	useEffect(() => {
+		setNaturalDims({ w: 0, h: 0 });
+	}, [videoUrl]);
+
+	// Mouse wheel zoom directly on Player Canvas (non-passive so outer container never scrolls)
+	useEffect(() => {
+		const el = canvasRef.current;
+		if (!el || !activeVideoSrc || isCopyrightFreeActive || !setVideoScale) return;
+		const onWheel = (e) => {
+			e.preventDefault();
+			const step = e.deltaY < 0 ? 5 : -5;
+			setVideoScale((prev) => Math.max(40, Math.min(300, Math.round((Number(prev) || defaultVideoScale) + step))));
+		};
+		el.addEventListener("wheel", onWheel, { passive: false });
+		return () => el.removeEventListener("wheel", onWheel);
+	}, [activeVideoSrc, isCopyrightFreeActive, setVideoScale, defaultVideoScale]);
+
+	const getClientXY = (e) => {
+		if (e.touches && e.touches[0]) {
+			return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+		}
+		if (e.changedTouches && e.changedTouches[0]) {
+			return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+		}
+		return { x: e.clientX, y: e.clientY };
+	};
+
+	const startVideoPan = (e) => {
+		if (!activeVideoSrc || isCopyrightFreeActive || !setVideoPosition) return;
+		if (e.button !== undefined && e.button !== 0) return;
+		e.stopPropagation();
+		const { x, y } = getClientXY(e);
+		interactionRef.current = {
+			type: "pan",
+			startX: x,
+			startY: y,
+			startPosX: videoPosX,
+			startPosY: videoPosY,
+			moved: false,
+		};
+
+		const onMove = (ev) => {
+			const state = interactionRef.current;
+			if (!state || state.type !== "pan" || !canvasRef.current) return;
+			const pt = getClientXY(ev);
+			const dx = pt.x - state.startX;
+			const dy = pt.y - state.startY;
+			if (!state.moved && Math.hypot(dx, dy) >= 5) {
+				state.moved = true;
+				setIsPanningVideo(true);
+			}
+			if (!state.moved) return;
+			const rect = canvasRef.current.getBoundingClientRect();
+			let nextX = Math.max(-100, Math.min(100, Number((state.startPosX + (dx / Math.max(1, rect.width)) * 100).toFixed(1))));
+			let nextY = Math.max(-100, Math.min(100, Number((state.startPosY + (dy / Math.max(1, rect.height)) * 100).toFixed(1))));
+			if (Math.abs(nextX) <= 1.2) nextX = 0;
+			if (Math.abs(nextY) <= 1.2) nextY = 0;
+			setVideoPosition({ x: nextX, y: nextY });
+		};
+
+		const onEnd = () => {
+			const state = interactionRef.current;
+			interactionRef.current = null;
+			setIsPanningVideo(false);
+			window.removeEventListener("mousemove", onMove);
+			window.removeEventListener("mouseup", onEnd);
+			window.removeEventListener("touchmove", onMove);
+			window.removeEventListener("touchend", onEnd);
+			if (state && state.type === "pan" && !state.moved) {
+				togglePlay();
+			}
+		};
+
+		window.addEventListener("mousemove", onMove);
+		window.addEventListener("mouseup", onEnd);
+		window.addEventListener("touchmove", onMove, { passive: true });
+		window.addEventListener("touchend", onEnd);
+	};
+
+	const startVideoResize = (handle, e) => {
+		if (!activeVideoSrc || isCopyrightFreeActive || !setVideoScale || !canvasRef.current) return;
+		if (e.button !== undefined && e.button !== 0) return;
+		e.stopPropagation();
+		e.preventDefault();
+		const { x, y } = getClientXY(e);
+		const rect = canvasRef.current.getBoundingClientRect();
+		const centerX = rect.left + rect.width * ((50 + videoPosX) / 100);
+		const centerY = rect.top + rect.height * ((50 + videoPosY) / 100);
+		const measureDist = (px, py) => {
+			if (handle === "e" || handle === "w") return Math.max(18, Math.abs(px - centerX));
+			if (handle === "n" || handle === "s") return Math.max(18, Math.abs(py - centerY));
+			return Math.max(24, Math.hypot(px - centerX, py - centerY));
+		};
+		const startDist = measureDist(x, y);
+		const startScale = Number(videoScale) || defaultVideoScale;
+		setActiveResizeHandle(handle);
+
+		const onMove = (ev) => {
+			const pt = getClientXY(ev);
+			const curDist = measureDist(pt.x, pt.y);
+			const nextScale = Math.max(40, Math.min(300, Math.round(startScale * (curDist / startDist))));
+			setVideoScale(nextScale);
+		};
+
+		const onEnd = () => {
+			setActiveResizeHandle(null);
+			window.removeEventListener("mousemove", onMove);
+			window.removeEventListener("mouseup", onEnd);
+			window.removeEventListener("touchmove", onMove);
+			window.removeEventListener("touchend", onEnd);
+		};
+
+		window.addEventListener("mousemove", onMove);
+		window.addEventListener("mouseup", onEnd);
+		window.addEventListener("touchmove", onMove, { passive: true });
+		window.addEventListener("touchend", onEnd);
+	};
 
 	return (
 		<div className="h-full flex flex-col bg-[#111215] select-none text-xs">
@@ -396,6 +559,46 @@ export default function CapCutPlayer({
 								<ShieldCheck className="w-3 h-3 text-emerald-400" />
 								<span>{category === "magic" ? "👁️ Magic Video Preview" : "👁️ Copyright-Free Preview"}</span>
 							</button>
+						</div>
+					)}
+
+					{/* Compact CapCut-Style Zoom & Framing Controls (Active in Raw Edit Mode across ALL categories) */}
+					{activeVideoSrc && !isCopyrightFreeActive && setVideoScale && (
+						<div className="flex items-center bg-[#1c1d22] px-1 py-0.5 rounded border border-[#2b2d35] gap-1 ml-1">
+							<button
+								type="button"
+								onClick={() => setVideoScale((prev) => Math.max(40, Math.round((Number(prev) || defaultVideoScale) - 5)))}
+								className="w-4 h-4 rounded bg-[#252730] hover:bg-[#323542] text-slate-200 font-bold text-[10px] flex items-center justify-center cursor-pointer"
+								title="জুম আউট (-5%)"
+							>
+								−
+							</button>
+							<button
+								type="button"
+								onClick={resetVideoFraming}
+								className="px-1.5 text-[10px] font-mono font-bold text-[#00e5ff] hover:text-white cursor-pointer"
+								title="মাউস হুইল বা চারপাশের হ্যান্ডেল দিয়ে জুম করুন • ক্লিক করে রিসেট"
+							>
+								{Math.round(Number(videoScale) || defaultVideoScale)}%
+							</button>
+							<button
+								type="button"
+								onClick={() => setVideoScale((prev) => Math.min(300, Math.round((Number(prev) || defaultVideoScale) + 5)))}
+								className="w-4 h-4 rounded bg-[#252730] hover:bg-[#323542] text-slate-200 font-bold text-[10px] flex items-center justify-center cursor-pointer"
+								title="জুম ইন (+5%)"
+							>
+								+
+							</button>
+							{isFramingModified && (
+								<button
+									type="button"
+									onClick={resetVideoFraming}
+									className="px-1.5 py-0.5 rounded bg-[#00e5ff]/15 hover:bg-[#00e5ff]/25 text-[#00e5ff] border border-[#00e5ff]/40 text-[9px] font-bold cursor-pointer"
+									title="অরিজিনাল পজিশন ও জুমে ফিরে যান"
+								>
+									Reset
+								</button>
+							)}
 						</div>
 					)}
 				</div>
@@ -447,6 +650,11 @@ export default function CapCutPlayer({
 			<div className="flex-1 relative flex items-center justify-center p-2 bg-[#0c0d10] overflow-hidden">
 				<div
 					ref={canvasRef}
+					onMouseEnter={() => setIsHoveringCanvas(true)}
+					onMouseLeave={() => setIsHoveringCanvas(false)}
+					onDoubleClick={() => {
+						if (activeVideoSrc && !isCopyrightFreeActive) resetVideoFraming();
+					}}
 					className="relative bg-black flex items-center justify-center shadow-2xl transition-all duration-200 border border-[#232429] mx-auto overflow-hidden"
 					style={{
 						aspectRatio:
@@ -502,11 +710,10 @@ export default function CapCutPlayer({
 									isCopyrightFreeActive
 										? {} // Video is already rendered with all filters burned-in by FFmpeg
 										: {
-												transform: `${mirror ? "scaleX(-1)" : ""} scale(${
-													blackBgLayer ? scaleRatio : 1
-												}) ${applyZoom ? "scale(1.02)" : ""}`,
-												transformOrigin: "center top",
+												transform: `translate(${videoPosX}%, ${videoPosY}%) scale(${(scaleRatio * (applyZoom ? 1.02 : 1)).toFixed(4)}) ${mirror ? "scaleX(-1)" : ""}`,
+												transformOrigin: "center center",
 												filter: liveFilter,
+												transition: isPanningVideo || isResizingVideo ? "none" : "transform 0.08s ease-out",
 										  }
 								}
 								onPlay={() => syncAudios(true)}
@@ -533,6 +740,12 @@ export default function CapCutPlayer({
 								onLoadedMetadata={() => {
 									if (videoRef.current) {
 										const d = videoRef.current.duration;
+										if (videoRef.current.videoWidth && videoRef.current.videoHeight) {
+											setNaturalDims({
+												w: videoRef.current.videoWidth,
+												h: videoRef.current.videoHeight,
+											});
+										}
 										if (isCopyrightFreeActive) {
 											setPreviewDuration(d);
 										} else {
@@ -589,16 +802,128 @@ export default function CapCutPlayer({
 								/>
 							)}
 
-						{/* Big Center Play Arrow Overlay when Paused */}
-						{!isPlaying && (
+						{/* Interactive Pan/Click Video Surface (Works both Playing and Paused in Raw Mode) */}
+						{!isCopyrightFreeActive && setVideoPosition && (
 							<div
-								onClick={togglePlay}
-								className="absolute inset-0 z-20 flex items-center justify-center bg-black/20 hover:bg-black/35 transition-all cursor-pointer group"
+								onMouseDown={startVideoPan}
+								onTouchStart={startVideoPan}
+								className={`absolute inset-0 z-[15] ${
+									isPanningVideo ? "cursor-grabbing" : "cursor-grab"
+								}`}
+								title="ভিডিও সরাতে ড্র্যাগ করুন • চারপাশের ডট বা মাউস হুইল দিয়ে জুম করুন • ডাবল ক্লিকে রিসেট"
+							/>
+						)}
+
+						{/* Center Snap Crosshair Guides while Panning */}
+						{!isCopyrightFreeActive && isPanningVideo && (
+							<>
+								{videoPosX === 0 && (
+									<div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1px] bg-[#00e5ff]/85 z-20 pointer-events-none" />
+								)}
+								{videoPosY === 0 && (
+									<div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] bg-[#00e5ff]/85 z-20 pointer-events-none" />
+								)}
+							</>
+						)}
+
+						{/* CapCut-Style 8-Handle Bounding Box Around the Active Video Frame */}
+						{!isCopyrightFreeActive && setVideoScale && (!isPlaying || isHoveringCanvas || isPanningVideo || isResizingVideo || isFramingModified) && (
+							<div
+								style={{
+									left: `${clampedLeft}%`,
+									top: `${clampedTop}%`,
+									width: `${clampedRight - clampedLeft}%`,
+									height: `${clampedBottom - clampedTop}%`,
+								}}
+								className={`absolute z-[25] pointer-events-none border transition-colors ${
+									isResizingVideo || isPanningVideo
+										? "border-[#00e5ff] shadow-[0_0_0_1px_rgba(0,229,255,0.45)]"
+										: "border-[#00e5ff]/75"
+								}`}
 							>
-								<div className="w-14 h-14 rounded-full bg-[#00e5ff] group-hover:scale-110 group-hover:bg-[#33ebff] transition-all flex items-center justify-center shadow-2xl shadow-cyan-950/80">
-									<Play className="w-7 h-7 text-black fill-black ml-1" />
-								</div>
+								{/* 4 Corner Handles */}
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("nw", e)}
+									onTouchStart={(e) => startVideoResize("nw", e)}
+									className="pointer-events-auto absolute -top-1.5 -left-1.5 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nwse-resize hover:scale-125 transition-transform"
+									title="কোণা টেনে জুম করুন"
+								/>
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("ne", e)}
+									onTouchStart={(e) => startVideoResize("ne", e)}
+									className="pointer-events-auto absolute -top-1.5 -right-1.5 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nesw-resize hover:scale-125 transition-transform"
+									title="কোণা টেনে জুম করুন"
+								/>
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("se", e)}
+									onTouchStart={(e) => startVideoResize("se", e)}
+									className="pointer-events-auto absolute -bottom-1.5 -right-1.5 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nwse-resize hover:scale-125 transition-transform"
+									title="কোণা টেনে জুম করুন"
+								/>
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("sw", e)}
+									onTouchStart={(e) => startVideoResize("sw", e)}
+									className="pointer-events-auto absolute -bottom-1.5 -left-1.5 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nesw-resize hover:scale-125 transition-transform"
+									title="কোণা টেনে জুম করুন"
+								/>
+								{/* 4 Side Edge Handles */}
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("n", e)}
+									onTouchStart={(e) => startVideoResize("n", e)}
+									className="pointer-events-auto absolute -top-1 left-1/2 -translate-x-1/2 w-5 h-1.5 rounded-full bg-white border border-[#00e5ff] shadow cursor-ns-resize hover:scale-110 transition-transform"
+									title="উপরে-নিচে টেনে জুম করুন"
+								/>
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("s", e)}
+									onTouchStart={(e) => startVideoResize("s", e)}
+									className="pointer-events-auto absolute -bottom-1 left-1/2 -translate-x-1/2 w-5 h-1.5 rounded-full bg-white border border-[#00e5ff] shadow cursor-ns-resize hover:scale-110 transition-transform"
+									title="উপরে-নিচে টেনে জুম করুন"
+								/>
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("w", e)}
+									onTouchStart={(e) => startVideoResize("w", e)}
+									className="pointer-events-auto absolute top-1/2 -left-1 -translate-y-1/2 w-1.5 h-5 rounded-full bg-white border border-[#00e5ff] shadow cursor-ew-resize hover:scale-110 transition-transform"
+									title="পাশ থেকে টেনে জুম করুন"
+								/>
+								<button
+									type="button"
+									onMouseDown={(e) => startVideoResize("e", e)}
+									onTouchStart={(e) => startVideoResize("e", e)}
+									className="pointer-events-auto absolute top-1/2 -right-1 -translate-y-1/2 w-1.5 h-5 rounded-full bg-white border border-[#00e5ff] shadow cursor-ew-resize hover:scale-110 transition-transform"
+									title="পাশ থেকে টেনে জুম করুন"
+								/>
 							</div>
+						)}
+
+						{/* Live Zoom / Pan HUD Badge when Editing Framing */}
+						{!isCopyrightFreeActive && (isPanningVideo || isResizingVideo) && (
+							<div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none bg-black/90 border border-[#00e5ff]/70 text-[#00e5ff] px-2.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold shadow-lg whitespace-nowrap">
+								{Math.round(Number(videoScale) || defaultVideoScale)}% • X:{videoPosX > 0 ? `+${videoPosX}` : videoPosX}% Y:{videoPosY > 0 ? `+${videoPosY}` : videoPosY}%
+							</div>
+						)}
+
+						{/* Big Center Play Arrow Button when Paused (keeps surrounding edges/handles free to drag & zoom) */}
+						{!isPlaying && (
+							<button
+								type="button"
+								onMouseDown={(e) => e.stopPropagation()}
+								onDoubleClick={(e) => e.stopPropagation()}
+								onClick={(e) => {
+									e.stopPropagation();
+									togglePlay();
+								}}
+								className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[25] w-14 h-14 rounded-full bg-[#00e5ff]/95 hover:scale-110 hover:bg-[#33ebff] transition-all flex items-center justify-center shadow-2xl shadow-cyan-950/80 cursor-pointer"
+								title="Play Preview"
+							>
+								<Play className="w-7 h-7 text-black fill-black ml-1" />
+							</button>
 						)}
 					</>
 					) : (

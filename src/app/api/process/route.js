@@ -19,7 +19,9 @@ export async function POST(request) {
 			highlightClips = [],
 			// Anti-copyright visual techniques
 			mirror = true,
-			blackBgLayer = true, // The Arman Raj red-mark technique: solid black layer underneath + 94% centered overlay
+			blackBgLayer = true, // The Arman Raj red-mark technique: solid black layer underneath + centered overlay
+			videoScale = 94,
+			videoPosition = { x: 0, y: 0 },
 			applyZoom = true, // 2% safe zoom with headroom protection enabled by default
 			applyWavyMotion = false, // 3% soft motion
 			seamlessCut25s = true, // Cut every 2.50s with imperceptible micro-dissolve transition
@@ -440,20 +442,47 @@ export async function POST(request) {
 			baseV = "[vcolor]";
 		}
 
-		// 5. Black Background Layer & Framing (The Arman Raj Red-Mark CapCut Method)
-		if (blackBgLayer) {
-			// Scales main video to 94% and nests it inside a solid black canvas layer of target size
+		// 5. Black Background Layer, Custom Canvas Zoom & Pan Framing
+		const parsedScale = Number(videoScale);
+		const effectiveFrameScale = Number.isFinite(parsedScale)
+			? Math.max(0.4, Math.min(3.0, parsedScale / 100))
+			: (blackBgLayer ? 0.94 : 1.0);
+		const panX = Math.max(-100, Math.min(100, Number(videoPosition?.x) || 0));
+		const panY = Math.max(-100, Math.min(100, Number(videoPosition?.y) || 0));
+		const hasCustomPan = Math.abs(panX) >= 0.1 || Math.abs(panY) >= 0.1;
+
+		if (!hasCustomPan && Math.abs(effectiveFrameScale - 1.0) < 0.002) {
+			// Direct format scaling with black padding (100% centered)
 			filters.push(
-				`${baseV}scale=${tW}*0.94:${tH}*0.94:force_original_aspect_ratio=decrease[vscaled]`,
+				`${baseV}scale=${tW}:${tH}:force_original_aspect_ratio=decrease,pad=${tW}:${tH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vbgframe]`,
+			);
+			baseV = "[vbgframe]";
+		} else if (!hasCustomPan && effectiveFrameScale < 1.0) {
+			// Centered zoom-out (<100%) nested cleanly inside black canvas layer
+			const boxW = 2 * Math.max(16, Math.round((tW * effectiveFrameScale) / 2));
+			const boxH = 2 * Math.max(16, Math.round((tH * effectiveFrameScale) / 2));
+			filters.push(
+				`${baseV}scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease[vscaled]`,
 			);
 			filters.push(
-				`[vscaled]pad=${tW}:${tH}:(ow-iw)/2:(oh-ih)/2:color=black[vbgframe]`,
+				`[vscaled]pad=${tW}:${tH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vbgframe]`,
 			);
 			baseV = "[vbgframe]";
 		} else {
-			// Direct format scaling with black padding
+			// Zoom-in (>100%) and/or custom X/Y pan offset: composite scaled frame over exact tW x tH black canvas
+			const boxW = 2 * Math.max(16, Math.round((tW * effectiveFrameScale) / 2));
+			const boxH = 2 * Math.max(16, Math.round((tH * effectiveFrameScale) / 2));
+			const shiftPxX = Math.round((tW * panX) / 100);
+			const shiftPxY = Math.round((tH * panY) / 100);
+			filters.push(`${baseV}split=2[vfr_bgsrc][vfr_fgsrc]`);
 			filters.push(
-				`${baseV}scale=${tW}:${tH}:force_original_aspect_ratio=decrease,pad=${tW}:${tH}:(ow-iw)/2:(oh-ih)/2:color=black[vbgframe]`,
+				`[vfr_bgsrc]scale=${tW}:${tH},drawbox=x=0:y=0:w=iw:h=ih:color=black@1:t=fill,setsar=1[vfr_bg]`,
+			);
+			filters.push(
+				`[vfr_fgsrc]scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease,setsar=1[vfr_fg]`,
+			);
+			filters.push(
+				`[vfr_bg][vfr_fg]overlay=x='(W-w)/2+(${shiftPxX})':y='(H-h)/2+(${shiftPxY})':eof_action=pass[vbgframe]`,
 			);
 			baseV = "[vbgframe]";
 		}

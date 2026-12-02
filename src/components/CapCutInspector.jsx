@@ -94,6 +94,8 @@ export default function CapCutInspector({
 	setBlackBgLayer,
 	videoScale = 94,
 	setVideoScale,
+	videoPosition = { x: 0, y: 0 },
+	setVideoPosition,
 	overlayChroma = true,
 	setOverlayChroma,
 	seamlessCut25s = true,
@@ -1039,19 +1041,37 @@ export default function CapCutInspector({
 										<Layers className="w-4 h-4 text-amber-400" />
 										<span className="text-[11px] font-semibold text-slate-200">Canvas Scale & Framing</span>
 									</div>
-									<span className="text-[10px] font-mono font-bold text-[#00e5ff] bg-[#12141a] px-1.5 py-0.5 rounded border border-[#2b2e3a]">
-										{videoScale || 94}%
-									</span>
+									<div className="flex items-center gap-1.5">
+										<span className="text-[10px] font-mono font-bold text-[#00e5ff] bg-[#12141a] px-1.5 py-0.5 rounded border border-[#2b2e3a]">
+											{Math.round(Number(videoScale) || 94)}%
+										</span>
+										<button
+											type="button"
+											onClick={() => {
+												if (setVideoScale) setVideoScale(category === "magic" ? 100 : 94);
+												if (setVideoPosition) setVideoPosition({ x: 0, y: 0 });
+											}}
+											className="text-[9px] font-semibold text-slate-300 hover:text-[#00e5ff] bg-[#12141a] px-1.5 py-0.5 rounded border border-[#2b2e3a] cursor-pointer"
+											title="জুম ও পজিশন রিসেট করুন"
+										>
+											Reset
+										</button>
+									</div>
 								</div>
 								<input
 									type="range"
-									min={80}
-									max={100}
+									min={40}
+									max={300}
 									step={1}
-									value={videoScale || 94}
+									value={Math.round(Number(videoScale) || 94)}
 									onChange={(e) => setVideoScale && setVideoScale(Number(e.target.value))}
 									className="w-full accent-[#00e5ff] h-1 bg-[#252834] rounded cursor-pointer mt-1"
 								/>
+								{videoPosition && (Math.abs(Number(videoPosition.x) || 0) > 0.1 || Math.abs(Number(videoPosition.y) || 0) > 0.1) && (
+									<div className="text-[9px] font-mono text-slate-400">
+										Pan Offset: X {Number(videoPosition.x) > 0 ? `+${videoPosition.x}` : videoPosition.x}% · Y {Number(videoPosition.y) > 0 ? `+${videoPosition.y}` : videoPosition.y}%
+									</div>
+								)}
 								<label className="flex items-center justify-between pt-1 cursor-pointer">
 									<span className="text-[9.5px] text-slate-400">Black Canvas Frame Layer (B1)</span>
 									<input
