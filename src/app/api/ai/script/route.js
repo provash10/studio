@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import path from "node:path";
 import fs from "node:fs";
+import { probeVideo } from "@/lib/ffmpeg";
 import {
 	generateScriptWithVideoVision,
 	generateConnectedClipScripts,
@@ -69,6 +70,55 @@ export async function POST(request) {
 		if (videoFilename) {
 			const videoPath = path.join(process.cwd(), "public", "uploads", videoFilename);
 			if (fs.existsSync(videoPath)) {
+				// Multi-character dialogue mode on single Main / ASMR video: divide into chronological scenes
+				if (voiceMode === "dialogue") {
+					let probedDur = Number(duration) || 36;
+					try {
+						const meta = await probeVideo(videoPath);
+						if (meta?.duration > 0) probedDur = meta.duration;
+					} catch {}
+					const sWin = Math.max(0, Number(trimStart) || 0);
+					const eWin = (trimEnd && Number(trimEnd) > sWin) ? Math.min(probedDur, Number(trimEnd)) : probedDur;
+					const spanWin = Math.max(2, eWin - sWin);
+					const sceneCount = spanWin >= 12 ? Math.min(5, Math.max(2, Math.ceil(spanWin / 45))) : 1;
+					const sceneLen = spanWin / sceneCount;
+					const sceneClips = Array.from({ length: sceneCount }, (_, idx) => ({
+						id: `scene_${idx}`,
+						start: Number((sWin + idx * sceneLen).toFixed(1)),
+						end: Number((sWin + (idx + 1) * sceneLen).toFixed(1)),
+						label: `Scene ${idx + 1}`,
+					}));
+
+					const dlgRes = await generateConnectedClipScripts({
+						videoPath,
+						clips: sceneClips,
+						language,
+						apiKey: effectiveApiKey,
+						videoTitle,
+						videoSpeed: Number(videoSpeed) || 1.0,
+						mode: videoType === "shorts" ? "short" : "long",
+						voiceMode: "dialogue",
+						narratorVoice,
+					});
+
+					if (dlgRes.success && Array.isArray(dlgRes.scripts)) {
+						const combinedScript = dlgRes.scripts
+							.map((sc) => (sc.script || "").trim())
+							.filter(Boolean)
+							.join("\n\n");
+						const flatLines = dlgRes.scripts.flatMap((sc) => (Array.isArray(sc.lines) ? sc.lines : []));
+						return NextResponse.json({
+							success: true,
+							voiceMode: "dialogue",
+							characters: dlgRes.characters || [],
+							lines: flatLines,
+							scripts: dlgRes.scripts,
+							script: combinedScript,
+							source: dlgRes.source,
+						});
+					}
+				}
+
 				const visionResult = await generateScriptWithVideoVision({
 					videoPath,
 					duration: Number(duration) || 36,

@@ -99,14 +99,15 @@ export async function POST(request) {
 					const lineVoice = line.voice || resolved.voice;
 					const linePitch = line.pitch || resolved.pitch || "+0Hz";
 					const lineRate = Math.max(0.7, Math.min(1.6, (Number(rate) || 1.0) + (Number(line.rateOffset ?? resolved.rateOffset) || 0)));
+					const isLineBangla = String(lineVoice).startsWith("bn-");
 
 					const res = await generateSpeech({
 						text: line.text,
 						provider: effectiveProvider,
 						voice: lineVoice,
 						apiKey,
-						rate: lineRate,
-						pitch: linePitch,
+						rate: isLineBangla ? 1.0 : lineRate,
+						pitch: "+0Hz",
 						outputDir: voiceDir,
 					});
 
@@ -127,6 +128,8 @@ export async function POST(request) {
 
 					partResults.push({
 						line,
+						pitch: linePitch,
+						tempoAdjust: isLineBangla ? lineRate : 1.0,
 						speakerId: resolved.speakerId,
 						speakerName: line.speakerName || resolved.speakerName,
 						filePath: partPath,
@@ -135,10 +138,17 @@ export async function POST(request) {
 					});
 				}
 
+				const parsePitchFactor = (pitchStr) => {
+					const m = String(pitchStr || "+0Hz").match(/^([+-]?\d+)/);
+					const hz = m ? Number.parseInt(m[1], 10) : 0;
+					if (!hz || Math.abs(hz) < 3) return 1.0;
+					return Math.max(0.86, Math.min(1.18, 1 + hz / 150));
+				};
+
 				const mergedFileName = `voice_dialogue_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.mp3`;
 				const mergedPath = path.join(voiceDir, mergedFileName);
 
-				if (partResults.length === 1) {
+				if (partResults.length === 1 && Math.abs(parsePitchFactor(partResults[0].pitch) - 1.0) < 0.005) {
 					await fs.copyFile(partResults[0].filePath, mergedPath);
 				} else {
 					const ffArgs = [];
@@ -148,9 +158,19 @@ export async function POST(request) {
 
 					for (let i = 0; i < partResults.length; i++) {
 						ffArgs.push("-i", partResults[i].filePath);
-						filterParts.push(
-							`[${i}:a]aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS[p${i}]`
-						);
+						const pf = parsePitchFactor(partResults[i].pitch);
+						const tf = Number(partResults[i].tempoAdjust) || 1.0;
+						const chain = ["aformat=sample_rates=44100:channel_layouts=stereo"];
+						if (Math.abs(pf - 1.0) >= 0.005) {
+							const pitchedRate = Math.round(44100 * pf);
+							chain.push(`asetrate=${pitchedRate}`, "aresample=44100");
+							const netTempo = Math.max(0.6, Math.min(1.8, tf / pf));
+							chain.push(`atempo=${netTempo.toFixed(4)}`);
+						} else if (Math.abs(tf - 1.0) >= 0.01) {
+							chain.push(`atempo=${Math.max(0.6, Math.min(1.8, tf)).toFixed(4)}`);
+						}
+						chain.push("asetpts=PTS-STARTPTS");
+						filterParts.push(`[${i}:a]${chain.join(",")}[p${i}]`);
 						concatInputs.push(`[p${i}]`);
 						if (i < partResults.length - 1) {
 							filterParts.push(

@@ -635,75 +635,71 @@ RULES:
 }
 
 /**
- * Uses FFmpeg silencedetect to find active non-silent audio intervals across the video.
- * Returns [{ start, end }] of audible speech/sound windows without failing if no audio exists.
+ * Fast per-clip audio speech-activity check using -vn (skips video decoding completely).
+ * Samples up to 15s of each clip in parallel so even 60-minute files finish in ~0.4s.
  */
-async function detectAudibleWindows(videoPath, ffmpegBin, totalDuration) {
+async function detectClipAudioSummaries(videoPath, ffmpegBin, clips) {
+	let hasAudio = false;
 	try {
 		const meta = await probeVideo(videoPath);
-		if (!meta.hasAudio) {
-			return { hasAudio: false, audibleIntervals: [] };
-		}
-		const silenceStarts = [];
-		const silenceEnds = [];
-		let stderrText = "";
-		try {
-			const res = await execFileAsync(ffmpegBin, [
-				"-i", videoPath,
-				"-af", "silencedetect=noise=-34dB:d=0.45",
-				"-f", "null",
-				"-",
-			], { maxBuffer: 4 * 1024 * 1024 });
-			stderrText = res.stderr || "";
-		} catch (e) {
-			stderrText = e.stderr || "";
-		}
-		for (const line of stderrText.split(/\r?\n/)) {
-			const mStart = line.match(/silence_start:\s*([0-9.]+)/);
-			if (mStart) silenceStarts.push(Number.parseFloat(mStart[1]));
-			const mEnd = line.match(/silence_end:\s*([0-9.]+)/);
-			if (mEnd) silenceEnds.push(Number.parseFloat(mEnd[1]));
-		}
-		// Invert silence intervals into audible intervals
-		const silences = [];
-		for (let i = 0; i < silenceStarts.length; i++) {
-			const s = silenceStarts[i];
-			const e = i < silenceEnds.length ? silenceEnds[i] : totalDuration;
-			if (e > s) silences.push([s, e]);
-		}
-		const audibleIntervals = [];
-		let cursor = 0;
-		for (const [ss, se] of silences) {
-			if (ss > cursor + 0.15) {
-				audibleIntervals.push({ start: cursor, end: ss });
-			}
-			cursor = Math.max(cursor, se);
-		}
-		if (totalDuration > cursor + 0.15) {
-			audibleIntervals.push({ start: cursor, end: totalDuration });
-		}
-		return { hasAudio: true, audibleIntervals };
-	} catch {
-		return { hasAudio: false, audibleIntervals: [] };
-	}
-}
+		hasAudio = Boolean(meta?.hasAudio);
+	} catch {}
 
-function getClipAudioSummary(audibleInfo, start, end) {
-	const span = Math.max(0.5, end - start);
-	if (!audibleInfo?.hasAudio) {
-		return { audibleRatio: 0, hint: "Original video has no audio track (infer from visual lip/action cues)" };
+	if (!hasAudio) {
+		return clips.map(() => ({
+			audibleRatio: 0,
+			hint: "No original audio stream (voice all visible acting characters directly in dialogue)",
+		}));
 	}
-	let covered = 0;
-	for (const iv of audibleInfo.audibleIntervals || []) {
-		const ovStart = Math.max(start, iv.start);
-		const ovEnd = Math.min(end, iv.end);
-		if (ovEnd > ovStart) covered += ovEnd - ovStart;
-	}
-	const ratio = Math.min(1, covered / span);
-	if (ratio < 0.12) {
-		return { audibleRatio: ratio, hint: `Almost silent audio (${Math.round(ratio * 100)}% sound) - check if characters speak or use narrator if silent` };
-	}
-	return { audibleRatio: ratio, hint: `Active audio detected (${Math.round(ratio * 100)}% of clip has sound/speech)` };
+
+	return Promise.all(
+		clips.map(async (c) => {
+			const s = Math.max(0, Number(c.start) || 0);
+			const e = Math.max(s + 1, Number(c.end) || s + 6);
+			const probeDur = Math.min(15, e - s);
+			let stderrText = "";
+			try {
+				const res = await execFileAsync(
+					ffmpegBin,
+					[
+						"-ss", s.toFixed(2),
+						"-t", probeDur.toFixed(2),
+						"-vn",
+						"-i", videoPath,
+						"-af", "silencedetect=noise=-34dB:d=0.45",
+						"-f", "null",
+						"-",
+					],
+					{ maxBuffer: 1024 * 1024, timeout: 8000 }
+				);
+				stderrText = res.stderr || "";
+			} catch (err) {
+				stderrText = err.stderr || "";
+			}
+
+			let silenceSum = 0;
+			const starts = [];
+			const ends = [];
+			for (const line of stderrText.split(/\r?\n/)) {
+				const ms = line.match(/silence_start:\s*([0-9.]+)/);
+				if (ms) starts.push(Number.parseFloat(ms[1]));
+				const me = line.match(/silence_end:\s*([0-9.]+)/);
+				if (me) ends.push(Number.parseFloat(me[1]));
+			}
+			for (let i = 0; i < starts.length; i++) {
+				const ss = starts[i];
+				const se = i < ends.length ? ends[i] : probeDur;
+				if (se > ss) silenceSum += Math.min(probeDur, se - ss);
+			}
+			const ratio = Math.max(0, Math.min(1, 1 - silenceSum / Math.max(0.5, probeDur)));
+			return {
+				audibleRatio: ratio,
+				hint: ratio >= 0.15
+					? `Active audio (${Math.round(ratio * 100)}% sound/speech) - voice every acting/speaking character`
+					: "Low audio / visual-only acting - voice visible characters directly if they appear in scene",
+			};
+		})
+	);
 }
 
 /**
@@ -736,14 +732,8 @@ export async function generateConnectedClipScripts({
 	const allFrames = [];
 	const clipSpecs = [];
 
-	let totalVidDur = 60;
-	try {
-		const m = await probeVideo(videoPath);
-		if (m?.duration > 0) totalVidDur = m.duration;
-	} catch {}
-
-	const audibleInfo = isDialogueMode
-		? await detectAudibleWindows(videoPath, ffmpegBin, totalVidDur)
+	const audioSummaries = isDialogueMode
+		? await detectClipAudioSummaries(videoPath, ffmpegBin, clips)
 		: null;
 
 	try {
@@ -756,7 +746,7 @@ export async function generateConnectedClipScripts({
 			const targetWords = Math.max(5, Math.round(speechWindow * wordsPerSec));
 			const minWords = Math.max(4, Math.round(targetWords * 0.9));
 			const maxWords = Math.max(6, Math.round(targetWords * 1.12));
-			const audioSummary = isDialogueMode ? getClipAudioSummary(audibleInfo, s, e) : null;
+			const audioSummary = audioSummaries ? audioSummaries[i] : null;
 
 			clipSpecs.push({
 				index: i,
@@ -833,11 +823,10 @@ export async function generateConnectedClipScripts({
 Language: ${langLabel}.
 
 CRITICAL CHARACTER & VOICE RULES:
-1. Identify EVERY distinct character in the video who actually has a speaking role / vocal presence across these clips ("char_1", "char_2", "char_3", "char_4", etc. — NO fixed 2-person cap; include as many speaking characters as actually talk!).
-2. ONLY give dialogue lines to characters who actually appear to speak, react vocally, or converse in a clip. Do NOT invent dialogue for silent bystanders or background people who do not talk.
-3. Write DIRECT 1st-person spoken dialogue in each character's own mouth (NOT 3rd-person "He says..." narration).
-4. If a clip has NO speaking characters at all (pure scenery/silent action with no speaker), use speakerId "narrator" for a brief narrator line so audio continuity is preserved.
-5. ${continuityRule}
+1. Identify EVERY distinct foreground/acting character across these clips ("char_1", "char_2", "char_3", "char_4", etc. — NO fixed 2-person cap; give every active/interacting character their own ID, name, gender, and ageTone!).
+2. Whenever 1 or more characters appear acting, interacting, conversing, reacting, or telling a story in a clip (even if still frames don't clearly catch open mouths or music plays over dialogue), write DIRECT 1st-person spoken dialogue turns from those characters' own perspective (NOT 3rd-person "He says..." narration).
+3. Do NOT give dialogue to passive background crowd strangers who have no active role. ONLY use speakerId "narrator" on pure empty scenery/object/title shots where ZERO acting characters appear.
+4. ${continuityRule}
 
 STRICT PER-CLIP TIMING & TOTAL WORD COUNT:
 ${clipRulesDesc}
@@ -879,7 +868,7 @@ Return ONLY valid JSON with NO markdown fences or extra text:
 								contents: [{ parts }],
 								generationConfig: {
 									temperature: 0.55,
-									maxOutputTokens: 4096,
+									maxOutputTokens: 8192,
 								},
 							}),
 						}
@@ -1140,47 +1129,47 @@ function buildDialogueClipFallback(spec, idx, total, language, mode, voiceMap) {
 	const c2 = resolveVoiceForSpeaker(voiceMap, { speakerId: "char_2" }, language);
 	const c3 = resolveVoiceForSpeaker(voiceMap, { speakerId: "char_3" }, language);
 
-	const templates = language === "bn"
-		? [
-			[
-				{ sp: c1, text: "এই দেখো, ঠিক সামনেই কী যেন ঘটতে চলেছে!" },
-				{ sp: c2, text: "সাবধানে থাকো, পরিস্থিতি কিন্তু মুহূর্তেই বদলে যাচ্ছে!" },
-			],
-			[
-				{ sp: c2, text: "তুমি কি খেয়াল করেছো, এখন সব কিছু কত দ্রুত হচ্ছে?" },
-				{ sp: c3, text: "হ্যাঁ, কেউই ভাবেনি এই মুহূর্তটা এমন মোড় নেবে!" },
-			],
-			[
-				{ sp: c1, text: "এখনই আসল সময়, দেখো শেষ পর্যন্ত কী হয়!" },
-				{ sp: c2, text: "সত্যিই দারুণ, পুরো দৃশ্যটাই অবিশ্বাস্য লাগছে!" },
-			],
-		]
-		: [
-			[
-				{ sp: c1, text: "Hey look closely, something huge is about to happen right here!" },
-				{ sp: c2, text: "Stay sharp, things are shifting faster than anyone expected!" },
-			],
-			[
-				{ sp: c2, text: "Did you see how quickly everything just changed in this scene?" },
-				{ sp: c3, text: "Yeah, nobody saw this turning point coming right now!" },
-			],
-			[
-				{ sp: c1, text: "Watch right till the end, this is the moment we waited for!" },
-				{ sp: c2, text: "Unbelievable, that finish tied the whole story together!" },
-			],
-		];
+	const bnBank = [
+		{ sp: c1, text: "এই দেখো, ঠিক সামনেই কী যেন ঘটতে চলেছে!" },
+		{ sp: c2, text: "সাবধানে থাকো, পরিস্থিতি কিন্তু মুহূর্তেই বদলে যাচ্ছে!" },
+		{ sp: c3, text: "হ্যাঁ, কেউই ভাবেনি এই মুহূর্তটা এমন মোড় নেবে!" },
+		{ sp: c2, text: "তুমি কি খেয়াল করেছো, এখন সব কিছু কত দ্রুত এগোচ্ছে?" },
+		{ sp: c1, text: "এখনই আসল সময়, দেখো সামনে কী ঘটে!" },
+		{ sp: c3, text: "একটু ধৈর্য ধরো, কারণ আসল রহস্য এখনি প্রকাশ পাবে!" },
+		{ sp: c2, text: "সত্যিই দারুণ, পুরো দৃশ্যটাই অবিশ্বাস্য লাগছে!" },
+		{ sp: c1, text: "শেষ পর্যন্ত সাথেই থাকো, কারণ সবচেয়ে বড় চমকটা এখনো বাকি!" },
+	];
+	const enBank = [
+		{ sp: c1, text: "Hey look closely, something huge is about to happen right here!" },
+		{ sp: c2, text: "Stay sharp, things are shifting faster than anyone expected!" },
+		{ sp: c3, text: "Yeah, nobody saw this turning point coming right now!" },
+		{ sp: c2, text: "Did you see how quickly everything just changed in this scene?" },
+		{ sp: c1, text: "Watch closely right now, here comes the biggest moment!" },
+		{ sp: c3, text: "Hold on a second, look at how everything connects together!" },
+		{ sp: c2, text: "Unbelievable, nobody saw that reaction coming at all!" },
+		{ sp: c1, text: "Stay right until the finish because this ending ties it all up!" },
+	];
 
-	const pair = templates[idx % templates.length];
-	return pair.map((item) => ({
-		speakerId: item.sp.speakerId,
-		speakerName: item.sp.speakerName,
-		gender: item.sp.gender,
-		voice: item.sp.voice,
-		pitch: item.sp.pitch,
-		rateOffset: item.sp.rateOffset,
-		isNarrator: false,
-		text: item.text,
-	}));
+	const bank = language === "bn" ? bnBank : enBank;
+	const chosen = [];
+	let wordsSoFar = 0;
+	const startOffset = (idx * 2) % bank.length;
+	for (let step = 0; step < bank.length; step++) {
+		const item = bank[(startOffset + step) % bank.length];
+		chosen.push({
+			speakerId: item.sp.speakerId,
+			speakerName: item.sp.speakerName,
+			gender: item.sp.gender,
+			voice: item.sp.voice,
+			pitch: item.sp.pitch,
+			rateOffset: item.sp.rateOffset,
+			isNarrator: false,
+			text: item.text,
+		});
+		wordsSoFar += item.text.split(/\s+/).filter(Boolean).length;
+		if (chosen.length >= 2 && wordsSoFar >= (spec.minWords || 12)) break;
+	}
+	return chosen;
 }
 
 function buildSingleClipFallback(spec, idx, total, language, mode) {

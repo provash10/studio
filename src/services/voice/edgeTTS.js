@@ -70,6 +70,8 @@ export async function synthesizeEdgeTTS({
 		} catch {}
 	};
 
+	// Note: omit --pitch from edge-tts CLI because Bangla Neural voices reject non-zero SSML pitch;
+	// character pitch shifting is handled reliably in FFmpeg during dialogue stitching.
 	const args = [
 		"--voice",
 		voice,
@@ -77,8 +79,6 @@ export async function synthesizeEdgeTTS({
 		tempTextPath,
 		"--rate",
 		rateArg,
-		"--pitch",
-		pitchArg,
 		"--write-media",
 		outputPath,
 		"--write-subtitles",

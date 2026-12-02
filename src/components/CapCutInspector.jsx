@@ -1097,6 +1097,55 @@ export default function CapCutInspector({
 									</span>
 								</div>
 
+								{/* Multi-Character Dialogue vs Single Narrator (also accessible right from Main & ASMR) */}
+								{category !== "long" && (
+									<div className="flex flex-col gap-1.5 bg-[#0e1118] p-1.5 rounded-lg border border-[#222836]">
+										<div className="grid grid-cols-2 gap-1.5">
+											<button
+												type="button"
+												onClick={() => setAutoClipVoiceMode && setAutoClipVoiceMode("dialogue")}
+												className={`py-1 px-2 rounded text-[10px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+													autoClipVoiceMode === "dialogue"
+														? "bg-emerald-500/25 text-emerald-300 border border-emerald-500/60 shadow-sm"
+														: "text-slate-400 hover:text-white bg-[#151821]"
+												}`}
+											>
+												<span>🎭</span>
+												<span>চরিত্রের সংলাপ</span>
+											</button>
+											<button
+												type="button"
+												onClick={() => setAutoClipVoiceMode && setAutoClipVoiceMode("narrator")}
+												className={`py-1 px-2 rounded text-[10px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+													autoClipVoiceMode !== "dialogue"
+														? "bg-[#00e5ff]/20 text-[#00e5ff] border border-[#00e5ff]/50 shadow-sm"
+														: "text-slate-400 hover:text-white bg-[#151821]"
+												}`}
+											>
+												<span>🎙️</span>
+												<span>একক ন্যারেটর</span>
+											</button>
+										</div>
+										{autoClipVoiceMode === "dialogue" && Array.isArray(detectedCharacters) && detectedCharacters.length > 0 && (
+											<div className="flex flex-wrap gap-1 pt-0.5">
+												<span className="text-[9px] text-emerald-300 font-bold mr-1">
+													চরিত্র ({detectedCharacters.length} জন):
+												</span>
+												{detectedCharacters.map((ch) => (
+													<span
+														key={ch.speakerId || ch.id}
+														className="px-1.5 py-0.5 rounded bg-[#14282b] border border-emerald-500/30 text-[9px] text-slate-200 flex items-center gap-1"
+														title={`Voice: ${ch.voice} (${ch.pitch || "+0Hz"})`}
+													>
+														<span>{ch.gender === "female" ? "👩" : "👨"}</span>
+														<span>{ch.speakerName || ch.name}</span>
+													</span>
+												))}
+											</div>
+										)}
+									</div>
+								)}
+
 								{/* Quick 1-Click Voice Badges */}
 								<div className="grid grid-cols-2 gap-1.5">
 									<button

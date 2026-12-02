@@ -91,23 +91,58 @@ export async function generateSpeech({
 		}
 	}
 
+function sanitizeTextForEdgeTTS(text, voice = "") {
+	let s = String(text || "").normalize("NFC");
+	// Strip markdown symbols, quotes, brackets and zero-width chars that upset SSML
+	s = s
+		.replace(/[\u200B-\u200D\uFEFF]/g, "")
+		.replace(/[—–]/g, ", ")
+		.replace(/[\*\_\#\`\"\'\[\]\(\)\{\}]/g, "")
+		.replace(/[?!]{2,}/g, "?")
+		.replace(/\.\.{2,}/g, "। ");
+	if (String(voice).startsWith("bn-")) {
+		// Bangla Edge-TTS neural voices (especially Nabanita) reject '!' in SSML
+		s = s.replace(/!/g, "।").replace(/\.+/g, "।");
+	}
+	return s.replace(/\s+/g, " ").trim();
+}
+
+function getSiblingVoice(voice) {
+	switch (voice) {
+		case "bn-BD-NabanitaNeural": return "bn-IN-TanishaaNeural";
+		case "bn-IN-TanishaaNeural": return "bn-BD-NabanitaNeural";
+		case "bn-BD-PradeepNeural": return "bn-IN-BashkarNeural";
+		case "bn-IN-BashkarNeural": return "bn-BD-PradeepNeural";
+		case "en-US-JennyNeural": return "en-US-AriaNeural";
+		case "en-US-AriaNeural": return "en-US-JennyNeural";
+		case "en-US-ChristopherNeural": return "en-US-BrianNeural";
+		case "en-US-BrianNeural": return "en-US-ChristopherNeural";
+		default: return voice;
+	}
+}
+
 	// 2. Default to Free Edge-TTS (high-quality Microsoft neural voice, zero cost) with chunking & retry
-	const normalizedText = String(text).normalize("NFC").trim();
 	const rawVoice = String(voice || "");
 	const effectiveVoice = rawVoice.includes("Neural") ? rawVoice : "en-US-ChristopherNeural";
-	const textChunks = splitLongTextForEdge(normalizedText, 1100);
+	const normalizedText = sanitizeTextForEdgeTTS(text, effectiveVoice);
+	const isBanglaVoice = effectiveVoice.startsWith("bn-");
+	const safeEdgeRate = isBanglaVoice ? 1.0 : rate;
+	const textChunks = splitLongTextForEdge(normalizedText || String(text).trim(), 1100);
 
 	const synthesizeEdgeWithRetry = async (chunkText, chunkOutPath) => {
 		let lastErr = null;
+		const tryVoices = [effectiveVoice, getSiblingVoice(effectiveVoice), effectiveVoice];
 		for (let attempt = 0; attempt < 3; attempt++) {
 			try {
 				if (attempt > 0) {
-					await new Promise((r) => setTimeout(r, attempt * 1500));
+					await new Promise((r) => setTimeout(r, 800 + attempt * 600));
 				}
+				const attemptVoice = tryVoices[attempt] || effectiveVoice;
+				const cleanChunk = sanitizeTextForEdgeTTS(chunkText, attemptVoice);
 				return await synthesizeEdgeTTS({
-					text: chunkText,
-					voice: effectiveVoice,
-					rate,
+					text: cleanChunk,
+					voice: attemptVoice,
+					rate: attemptVoice.startsWith("bn-") ? 1.0 : safeEdgeRate,
 					pitch,
 					outputPath: chunkOutPath,
 				});
