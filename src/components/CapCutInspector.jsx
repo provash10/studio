@@ -1060,8 +1060,8 @@ export default function CapCutInspector({
 								</div>
 								<input
 									type="range"
-									min={40}
-									max={300}
+									min={30}
+									max={500}
 									step={1}
 									value={Math.round(Number(videoScale) || 94)}
 									onChange={(e) => setVideoScale && setVideoScale(Number(e.target.value))}

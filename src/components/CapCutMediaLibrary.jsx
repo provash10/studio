@@ -1908,8 +1908,8 @@ export default function CapCutMediaLibrary({
 							</div>
 							<input
 								type="range"
-								min={40}
-								max={300}
+								min={30}
+								max={500}
 								value={videoScale}
 								onChange={(e) => setVideoScale(Number(e.target.value))}
 								className="w-full accent-[#00e5ff] h-1 bg-[#25262c] rounded cursor-pointer"

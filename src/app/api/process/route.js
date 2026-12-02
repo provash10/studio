@@ -445,10 +445,10 @@ export async function POST(request) {
 		// 5. Black Background Layer, Custom Canvas Zoom & Pan Framing
 		const parsedScale = Number(videoScale);
 		const effectiveFrameScale = Number.isFinite(parsedScale)
-			? Math.max(0.4, Math.min(3.0, parsedScale / 100))
+			? Math.max(0.3, Math.min(5.0, parsedScale / 100))
 			: (blackBgLayer ? 0.94 : 1.0);
-		const panX = Math.max(-100, Math.min(100, Number(videoPosition?.x) || 0));
-		const panY = Math.max(-100, Math.min(100, Number(videoPosition?.y) || 0));
+		const panX = Math.max(-150, Math.min(150, Number(videoPosition?.x) || 0));
+		const panY = Math.max(-150, Math.min(150, Number(videoPosition?.y) || 0));
 		const hasCustomPan = Math.abs(panX) >= 0.1 || Math.abs(panY) >= 0.1;
 
 		if (!hasCustomPan && Math.abs(effectiveFrameScale - 1.0) < 0.002) {
