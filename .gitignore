@@ -55,3 +55,7 @@ Docs/hello-next2/
 # docs software large inputs and outputs
 Docs/Software/_input/
 Docs/Software/_output/
+
+# sports YOLO model weights
+src/services/sports/models/
+*.pt

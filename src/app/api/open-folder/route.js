@@ -4,9 +4,19 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-export async function POST() {
+export async function POST(request) {
 	try {
-		const studioDocsDir = path.join(os.homedir(), "Documents", "Studio");
+		let subfolder = "";
+		try {
+			const body = await request.json();
+			if (body?.subfolder) {
+				subfolder = String(body.subfolder).replace(/[^a-zA-Z0-9_-]/g, "");
+			}
+		} catch {}
+
+		const studioDocsDir = subfolder
+			? path.join(os.homedir(), "Documents", "Studio", subfolder)
+			: path.join(os.homedir(), "Documents", "Studio");
 		await fs.mkdir(studioDocsDir, { recursive: true });
 
 		// Windows Explorer launch

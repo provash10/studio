@@ -1,26 +1,31 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import CapCutTopNav from "@/components/CapCutTopNav";
 import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
 import CapCutInspector from "@/components/CapCutInspector";
+import { CheckCircle2, FolderOpen, X } from "lucide-react";
 
 export default function SportsPage() {
+	const [videoFilename, setVideoFilename] = useState(null);
 	const [videoUrl, setVideoUrl] = useState(null);
 	const [videoTitle, setVideoTitle] = useState("");
 	const [duration, setDuration] = useState(0);
 	const [currentTime, setCurrentTime] = useState(0);
 	const [seekTime, setSeekTime] = useState(null);
+	const [isUploading, setIsUploading] = useState(false);
 
-	const [videoType, setVideoType] = useState("long");
-	const [aspectRatio, setAspectRatio] = useState("16:9");
+	// Sports Shorts (9:16) default for 30-35s clips (+ Slow-Mo Goal Replay -> ~40s)
+	const [videoType, setVideoType] = useState("shorts");
+	const [aspectRatio, setAspectRatio] = useState("9:16");
+	const [resolution, setResolution] = useState("1080p");
 	const [editMode, setEditMode] = useState("auto");
 	const [activeTopTab, setActiveTopTab] = useState("media");
 
-	// Visual & Framing Controls (same defaults as Auto Clipper)
+	// Framing & Visual Safeguards
 	const [blackBgLayer, setBlackBgLayer] = useState(true);
-	const [videoScale, setVideoScale] = useState(94);
+	const [videoScale, setVideoScale] = useState(100);
 	const [videoPosition, setVideoPosition] = useState({ x: 0, y: 0 });
 	const [overlayChroma, setOverlayChroma] = useState(true);
 	const [autoTrim40s, setAutoTrim40s] = useState(false);
@@ -30,16 +35,16 @@ export default function SportsPage() {
 		enabled: false,
 		start: 0,
 		end: 0,
-		text: "WAIT FOR IT... 🔥",
+		text: "GOAL MOMENT 🔥",
 	});
 
-	const [mirror, setMirror] = useState(true);
-	const [applyZoom, setApplyZoom] = useState(true);
+	const [mirror, setMirror] = useState(false); // Never mirror Sports tracking text ("GOAL", "REPLAY")
+	const [applyZoom, setApplyZoom] = useState(false);
 	const [seamlessCut25s, setSeamlessCut25s] = useState(true);
-	const [colorFilter, setColorFilter] = useState("cinematic");
-	const [brightness, setBrightness] = useState(0.03);
-	const [contrast, setContrast] = useState(1.05);
-	const [saturation, setSaturation] = useState(1.08);
+	const [colorFilter, setColorFilter] = useState("vivid");
+	const [brightness, setBrightness] = useState(0.02);
+	const [contrast, setContrast] = useState(1.06);
+	const [saturation, setSaturation] = useState(1.12);
 	const [muteOriginalAudio, setMuteOriginalAudio] = useState(true);
 	const [originalAudioVolume, setOriginalAudioVolume] = useState(1.0);
 	const [bgmEnabled, setBgmEnabled] = useState(true);
@@ -57,7 +62,7 @@ export default function SportsPage() {
 	const [stickerScale, setStickerScale] = useState(1.0);
 	const [activeTransition, setActiveTransition] = useState("crossfade");
 
-	// Audio, Caption & Speed (all 3 independent toggles default OFF)
+	// Audio, AI Commentary & Caption Controls (all 3 independent toggles default OFF)
 	const [currentScript, setCurrentScript] = useState("");
 	const [autoCaption, setAutoCaption] = useState({
 		enabled: false,
@@ -70,33 +75,31 @@ export default function SportsPage() {
 		isGenerating: false,
 	});
 	const [voiceoverEnabled, setVoiceoverEnabled] = useState(false);
+	const [voiceoverFileName, setVoiceoverFileName] = useState(null);
 	const [voiceoverVolume, setVoiceoverVolume] = useState(1.4);
 	const [voiceProvider, setVoiceProvider] = useState("edge");
-	const [selectedVoice, setSelectedVoice] = useState("en-US-ChristopherNeural");
+	const [selectedVoice, setSelectedVoice] = useState("bn-BD-PradeepNeural");
 	const [voiceRate, setVoiceRate] = useState(1.0);
 	const [videoSpeed, setVideoSpeed] = useState(1.06);
 	const [syncVoiceSpeed, setSyncVoiceSpeed] = useState(true);
 	const [exportFps, setExportFps] = useState(30);
 
-	// Clipper-style highlight cards & voice mode UI state
+	// Sports Analysis & Render States
 	const [highlightClips, setHighlightClips] = useState([]);
-	const [autoClipVoiceMode, setAutoClipVoiceMode] = useState("dialogue");
-	const [designNotice, setDesignNotice] = useState("");
+	const [isDetectingHighlights, setIsDetectingHighlights] = useState(false);
+	const [highlightDetectSource, setHighlightDetectSource] = useState("");
+	const [autoClipVoiceMode, setAutoClipVoiceMode] = useState("narrator");
+	const [shortResults, setShortResults] = useState([]);
 
-	useEffect(() => {
-		return () => {
-			if (videoUrl && videoUrl.startsWith("blob:")) {
-				URL.revokeObjectURL(videoUrl);
-			}
-		};
-	}, [videoUrl]);
-
-	const showDesignNotice = (msg) => {
-		setDesignNotice(msg);
-		setTimeout(() => {
-			setDesignNotice((prev) => (prev === msg ? "" : prev));
-		}, 3500);
-	};
+	const [isCreatingVideo, setIsCreatingVideo] = useState(false);
+	const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
+	const [isGeneratingScript, setIsGeneratingScript] = useState(false);
+	const [creatingStatus, setCreatingStatus] = useState("");
+	const [processedVideoUrl, setProcessedVideoUrl] = useState(null);
+	const [processedFilename, setProcessedFilename] = useState(null);
+	const [previewMode, setPreviewMode] = useState("raw");
+	const [createToast, setCreateToast] = useState(null);
+	const [errorMessage, setErrorMessage] = useState("");
 
 	const handleAspectRatioChange = (ratio) => {
 		setAspectRatio(ratio);
@@ -112,56 +115,335 @@ export default function SportsPage() {
 		}
 	};
 
-	// Local preview only (no upload/process API calls until user defines Sports behavior)
-	const handleLocalFileSelect = (e) => {
+	const handleOpenFolder = async () => {
+		try {
+			await fetch("/api/open-folder", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ subfolder: "Sports" }),
+			});
+		} catch (e) {
+			console.warn("Open Sports folder error:", e);
+		}
+	};
+
+	const handleDetectHighlights = async (optFile, optMode, optTitle) => {
+		const targetFile = optFile || videoFilename;
+		if (!targetFile) return;
+		const targetMode = optMode || (aspectRatio === "9:16" ? "short" : "long");
+		setIsDetectingHighlights(true);
+		setErrorMessage("");
+		try {
+			const res = await fetch("/api/sports/analyze", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					filename: targetFile,
+					targetMode,
+					videoTitle: optTitle || videoTitle,
+				}),
+			});
+			const data = await res.json();
+			if (data.success && Array.isArray(data.clips)) {
+				setHighlightClips(data.clips);
+				setHighlightDetectSource(data.source || "Sports Goal & Action Analyzer");
+			} else if (data.error) {
+				setErrorMessage(data.error);
+			}
+		} catch (err) {
+			setErrorMessage(err.message || "Failed to analyze match highlights");
+		} finally {
+			setIsDetectingHighlights(false);
+		}
+	};
+
+	const handleFileUpload = async (e) => {
 		const file = e.target.files?.[0];
 		if (!file) return;
-		if (videoUrl && videoUrl.startsWith("blob:")) {
-			URL.revokeObjectURL(videoUrl);
-		}
-		setVideoUrl(URL.createObjectURL(file));
-		setVideoTitle(file.name);
+		setIsUploading(true);
+		setErrorMessage("");
+		setProcessedVideoUrl(null);
+		setProcessedFilename(null);
+		setShortResults([]);
+		setPreviewMode("raw");
+		setVideoScale(100);
+		setVideoPosition({ x: 0, y: 0 });
 		setCurrentTime(0);
 		setSeekTime(null);
-		setVideoScale(94);
-		setVideoPosition({ x: 0, y: 0 });
+
+		const formData = new FormData();
+		formData.append("file", file);
+		try {
+			const res = await fetch("/api/upload", { method: "POST", body: formData });
+			const data = await res.json();
+			if (data.success) {
+				const dur = data.metadata?.duration || 32;
+				setVideoFilename(data.filename);
+				setVideoUrl(data.url);
+				setVideoTitle(file.name);
+				setDuration(dur);
+				setTrimStart(0);
+				setTrimEnd(dur);
+				setHighlightClips([]);
+				setHighlightDetectSource("");
+				handleDetectHighlights(data.filename, aspectRatio === "9:16" ? "short" : "long", file.name);
+			} else {
+				setErrorMessage(data.error || "Upload failed");
+			}
+		} catch (err) {
+			setErrorMessage(err.message);
+		} finally {
+			setIsUploading(false);
+		}
 	};
 
 	const handleLoadSample = () => {
+		setVideoFilename("sample_crash.mp4");
 		setVideoUrl("/uploads/sample_crash.mp4");
-		setVideoTitle("Sample Sports Video");
+		setVideoTitle("Sample Sports Match");
 		setDuration(36.22);
-		setVideoScale(94);
+		setProcessedVideoUrl(null);
+		setProcessedFilename(null);
+		setShortResults([]);
+		setPreviewMode("raw");
+		setVideoScale(100);
 		setVideoPosition({ x: 0, y: 0 });
+		handleDetectHighlights("sample_crash.mp4", aspectRatio === "9:16" ? "short" : "long", "Sample Sports Match");
 	};
 
-	const handleDeleteVideo = () => {
-		if (videoUrl && videoUrl.startsWith("blob:")) {
-			URL.revokeObjectURL(videoUrl);
+	const handleDeleteVideo = async () => {
+		if (videoFilename && !videoFilename.startsWith("sample_")) {
+			try {
+				await fetch(`/api/upload?filename=${encodeURIComponent(videoFilename)}`, { method: "DELETE" });
+			} catch {}
 		}
+		setVideoFilename(null);
 		setVideoUrl(null);
 		setVideoTitle("");
 		setDuration(0);
+		setProcessedVideoUrl(null);
+		setProcessedFilename(null);
+		setShortResults([]);
+		setHighlightClips([]);
+		setHighlightDetectSource("");
+		setPreviewMode("raw");
 		setCurrentTime(0);
 		setSeekTime(null);
-		setHighlightClips([]);
-		setVideoScale(94);
-		setVideoPosition({ x: 0, y: 0 });
 	};
 
-	const handleOpenFolder = async () => {
+	const handleDeleteRendered = () => {
+		setProcessedVideoUrl(null);
+		setProcessedFilename(null);
+		setShortResults([]);
+		setPreviewMode("raw");
+	};
+
+	const synthesizeClipVoice = async (clip) => {
+		if (!voiceoverEnabled) return { fileName: null, segments: [] };
+		const clipDur = Math.max(2, (Number(clip.end) - Number(clip.start)) / Math.max(1.0, Number(videoSpeed) || 1.06));
 		try {
-			await fetch("/api/open-folder", { method: "POST" });
-		} catch {}
+			const sRes = await fetch("/api/ai/script", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					voiceMode: "narrator",
+					narratorVoice: selectedVoice,
+					prompt: `${clip.label || "Football action"} — exciting sports commentary`,
+					language: selectedVoice.startsWith("bn-") ? "bn" : "en",
+					videoFilename,
+					duration: clipDur,
+					videoSpeed: Number(videoSpeed) || 1.06,
+					trimStart: clip.start,
+					trimEnd: clip.end,
+				}),
+			});
+			const sData = await sRes.json();
+			const scriptText =
+				sData.script ||
+				(selectedVoice.startsWith("bn-")
+					? "অসাধারণ শট! দেখুন বল কোন দিকে যাচ্ছে এবং কী দারুণ গোল হলো!"
+					: "Incredible buildup! Watch the ball movement right into a sensational goal!");
+			setCurrentScript(scriptText);
+
+			const tRes = await fetch("/api/ai/tts", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					text: scriptText,
+					provider: voiceProvider,
+					voice: selectedVoice,
+					rate: voiceRate,
+				}),
+			});
+			const tData = await tRes.json();
+			if (tData.success && tData.fileName) {
+				setVoiceoverFileName(tData.fileName);
+				return { fileName: tData.fileName, segments: tData.segments || [] };
+			}
+		} catch (e) {
+			console.warn("Sports TTS note:", e);
+		}
+		return { fileName: null, segments: [] };
+	};
+
+	const handleCreateVideo = async () => {
+		if (!videoFilename) {
+			alert("দয়া করে আগে একটি ম্যাচ বা স্পোর্টস ভিডিও আপলোড করুন!");
+			return null;
+		}
+		setIsCreatingVideo(true);
+		setErrorMessage("");
+		setShortResults([]);
+
+		try {
+			const enabled = highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 1);
+			const targetClips =
+				enabled.length > 0
+					? enabled
+					: [
+						{
+							id: "sport_1",
+							label: "⚽ গোল ও হাইলাইট",
+							start: 0,
+							end: Math.min(duration || 32, 32),
+							hasGoal: true,
+							goalTime: Math.max(2, Math.min(duration || 32, 32) - 4.2),
+							enabled: true,
+						},
+					];
+
+			const clipsToRender = aspectRatio === "9:16" ? targetClips : [targetClips[0]];
+			const created = [];
+
+			for (let i = 0; i < clipsToRender.length; i++) {
+				const clip = clipsToRender[i];
+				setCreatingStatus(
+					`(${i + 1}/${clipsToRender.length}) OpenCV+YOLO বল/প্লেয়ার ট্র্যাকিং ও ${clip.hasGoal ? "স্লো-মো গোল রিপ্লে" : "হাইলাইট"} তৈরি হচ্ছে...`
+				);
+
+				let clipVoiceFile = null;
+				let captionObj = { enabled: false, segments: [] };
+
+				if (voiceoverEnabled) {
+					const vOut = await synthesizeClipVoice(clip);
+					clipVoiceFile = vOut.fileName;
+					if (autoCaption.enabled) {
+						captionObj =
+							autoCaption.mode === "manual"
+								? { ...autoCaption, enabled: Boolean(autoCaption.segments?.length > 0) }
+								: { ...autoCaption, enabled: Boolean(vOut.segments?.length > 0), segments: vOut.segments || [] };
+					}
+				} else if (autoCaption.enabled && autoCaption.mode === "manual") {
+					captionObj = { ...autoCaption, enabled: Boolean(autoCaption.segments?.length > 0) };
+				}
+
+				const res = await fetch("/api/sports/process", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						filename: videoFilename,
+						clip,
+						aspectRatio,
+						resolution,
+						goalReplayEnabled: Boolean(clip.hasGoal),
+						trackStride: 3,
+						videoScale,
+						videoPosition,
+						blackBgLayer,
+						seamlessCut25s: editMode === "auto" ? true : Boolean(seamlessCut25s),
+						colorFilter,
+						brightness,
+						contrast,
+						saturation,
+						videoSpeed: Math.max(1.0, Number(videoSpeed) || 1.06),
+						muteOriginalAudio: Boolean(muteOriginalAudio),
+						originalAudioVolume: muteOriginalAudio ? 0.0 : Number(originalAudioVolume) || 1.0,
+						bgmEnabled: Boolean(bgmEnabled),
+						bgmTrackName: bgmTrackName || "bg3.mp4",
+						bgmVolume: clipVoiceFile ? 0.12 : Number(bgmVolume) || 0.15,
+						metadataClean: true,
+						voiceoverEnabled: Boolean(clipVoiceFile),
+						voiceoverFileName: clipVoiceFile,
+						voiceoverVolume: voiceoverVolume || 1.4,
+						autoCaption: captionObj,
+						fps: exportFps,
+						textOverlay,
+						showTextOverlay,
+						textPosition,
+						textScale,
+						stickerOverlay,
+						showStickerOverlay,
+						stickerPosition,
+						stickerScale,
+					}),
+				});
+				const data = await res.json();
+				if (data.success) {
+					created.push({
+						id: clip.id || `sport_${i + 1}`,
+						label: clip.label || `Sports Clip #${i + 1}`,
+						duration: Number((data.tracking?.totalDuration || clip.end - clip.start).toFixed(1)),
+						filename: data.filename,
+						url: data.url,
+						localDocPath: data.localDocPath,
+					});
+				} else {
+					setErrorMessage(data.error || "Sports processing failed");
+				}
+			}
+
+			if (created.length > 0) {
+				setShortResults(created);
+				setProcessedVideoUrl(created[0].url);
+				setProcessedFilename(created[0].filename);
+				setPreviewMode("copyright_free");
+				setCreatingStatus(`✓ ${created.length}টি Sports ভিডিও Documents/Studio/Sports ফোল্ডারে সেভ হয়েছে!`);
+				setCreateToast({
+					filename: created.length > 1 ? `${created.length} Sports Videos Ready` : created[0].filename,
+					localDocPath: created[0].localDocPath,
+				});
+				setTimeout(() => setCreateToast(null), 7000);
+				return created[0];
+			}
+		} catch (err) {
+			setErrorMessage(err.message || "Sports video processing error");
+		} finally {
+			setIsCreatingVideo(false);
+		}
+		return null;
+	};
+
+	const handleExport = async () => {
+		if (!videoFilename) {
+			alert("দয়া করে আগে একটি ভিডিও আপলোড করুন!");
+			return;
+		}
+		let url = processedVideoUrl;
+		let fname = processedFilename;
+		if (!url) {
+			const res = await handleCreateVideo();
+			if (res?.url) {
+				url = res.url;
+				fname = res.filename;
+			}
+		}
+		if (url) {
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = fname || "Sports_Video.mp4";
+			document.body.appendChild(link);
+			link.click();
+			document.body.removeChild(link);
+		}
 	};
 
 	return (
 		<div className="h-screen w-screen overflow-hidden bg-[#0e0f12] text-slate-100 flex flex-col font-sans select-none">
 			<CapCutTopNav
 				projectTitle="Sports (1)"
-				onExport={() => showDesignNotice("Sports ডিজাইন রেডি — পরের ধাপে এক্সপোর্ট যুক্ত হবে।")}
-				isExporting={false}
-				hasVideo={Boolean(videoUrl)}
+				onExport={handleExport}
+				isExporting={isCreatingVideo}
+				hasVideo={Boolean(videoFilename)}
 				editMode={editMode}
 				setEditMode={setEditMode}
 				aspectRatio={aspectRatio}
@@ -171,25 +453,33 @@ export default function SportsPage() {
 				onOpenFolder={handleOpenFolder}
 			/>
 
+			{errorMessage && (
+				<div className="bg-red-950/90 border-b border-red-500/60 text-red-200 px-4 py-1.5 text-xs flex items-center justify-between">
+					<span>⚠️ {errorMessage}</span>
+					<button type="button" onClick={() => setErrorMessage("")} className="text-red-300 hover:text-white cursor-pointer">
+						<X className="w-3.5 h-3.5" />
+					</button>
+				</div>
+			)}
+
 			<div className="flex-1 flex overflow-hidden">
-				{/* Column 1: Exact Auto Clipper Media Shelf */}
 				<div className="w-[410px] h-full shrink-0">
 					<CapCutMediaLibrary
 						category="sports"
-						onFileUpload={handleLocalFileSelect}
+						onFileUpload={handleFileUpload}
 						batchQueue={[]}
-						onBatchUpload={() => showDesignNotice("Sports ব্যাচ ডিজাইন রেডি — পরের ধাপে অ্যাকশন যুক্ত হবে।")}
+						onBatchUpload={() => {}}
 						onRemoveBatchItem={() => {}}
 						onClearBatchQueue={() => {}}
 						onProcessBatch={() => {}}
 						isBatchProcessing={false}
 						onLoadSample={handleLoadSample}
 						onDeleteVideo={handleDeleteVideo}
-						onDeleteRendered={() => {}}
+						onDeleteRendered={handleDeleteRendered}
 						uploadedVideo={videoUrl}
 						videoTitle={videoTitle}
 						duration={duration}
-						isUploading={false}
+						isUploading={isUploading}
 						editMode={editMode}
 						setEditMode={setEditMode}
 						blackBgLayer={blackBgLayer}
@@ -210,13 +500,13 @@ export default function SportsPage() {
 						setActiveTopTab={setActiveTopTab}
 						autoCaption={autoCaption}
 						setAutoCaption={setAutoCaption}
-						onGenerateAutoCaptions={() => showDesignNotice("Sports ক্যাপশন পরের ধাপে যুক্ত হবে।")}
-						onGenerateVoice={() => showDesignNotice("Sports ভয়েস পরের ধাপে যুক্ত হবে।")}
-						isGeneratingVoice={false}
-						voiceoverFileName={null}
-						onCreateVideo={() => showDesignNotice("Sports ডিজাইন রেডি — পরবর্তী নির্দেশে কাজ যুক্ত হবে।")}
-						isCreatingVideo={false}
-						processedVideoUrl={null}
+						onGenerateAutoCaptions={() => {}}
+						onGenerateVoice={() => {}}
+						isGeneratingVoice={isGeneratingVoice}
+						voiceoverFileName={voiceoverFileName}
+						onCreateVideo={handleCreateVideo}
+						isCreatingVideo={isCreatingVideo}
+						processedVideoUrl={processedVideoUrl}
 						bgmEnabled={bgmEnabled}
 						setBgmEnabled={setBgmEnabled}
 						bgmTrackName={bgmTrackName}
@@ -260,11 +550,10 @@ export default function SportsPage() {
 					/>
 				</div>
 
-				{/* Column 2: Exact Auto Clipper Player Canvas */}
 				<div className="flex-1 h-full min-w-0">
 					<CapCutPlayer
 						videoUrl={videoUrl}
-						isUploading={false}
+						isUploading={isUploading}
 						videoSpeed={videoSpeed}
 						aspectRatio={aspectRatio}
 						setAspectRatio={handleAspectRatioChange}
@@ -280,7 +569,7 @@ export default function SportsPage() {
 						setVideoScale={setVideoScale}
 						videoPosition={videoPosition}
 						setVideoPosition={setVideoPosition}
-						defaultVideoScale={94}
+						defaultVideoScale={100}
 						textOverlay={textOverlay}
 						showTextOverlay={showTextOverlay}
 						textPosition={textPosition}
@@ -302,26 +591,25 @@ export default function SportsPage() {
 						autoTrim40s={autoTrim40s}
 						trimStart={trimStart}
 						trimEnd={trimEnd}
-						voiceoverFileName={null}
+						voiceoverFileName={voiceoverFileName}
 						voiceoverEnabled={voiceoverEnabled}
 						voiceoverVolume={voiceoverVolume}
 						bgmTrackName={bgmTrackName}
 						bgmEnabled={bgmEnabled}
 						bgmVolume={bgmVolume}
-						onGenerateVoice={() => showDesignNotice("Sports ভয়েস পরের ধাপে যুক্ত হবে।")}
-						isGeneratingVoice={false}
-						onCreateVideo={() => showDesignNotice("Sports ডিজাইন রেডি — পরবর্তী নির্দেশে কাজ যুক্ত হবে।")}
-						isCreatingVideo={false}
-						creatingStatus=""
-						processedVideoUrl={null}
-						previewMode="raw"
-						setPreviewMode={() => {}}
-						onExport={() => showDesignNotice("Sports এক্সপোর্ট পরের ধাপে যুক্ত হবে।")}
+						onGenerateVoice={() => {}}
+						isGeneratingVoice={isGeneratingVoice}
+						onCreateVideo={handleCreateVideo}
+						isCreatingVideo={isCreatingVideo}
+						creatingStatus={creatingStatus}
+						processedVideoUrl={processedVideoUrl}
+						previewMode={previewMode}
+						setPreviewMode={setPreviewMode}
+						onExport={handleExport}
 						category="sports"
 					/>
 				</div>
 
-				{/* Column 3: Exact Auto Clipper Right Inspector */}
 				<div className="w-[360px] h-full shrink-0">
 					<CapCutInspector
 						editMode={editMode}
@@ -354,8 +642,8 @@ export default function SportsPage() {
 						setMetadataClean={setMetadataClean}
 						voiceoverEnabled={voiceoverEnabled}
 						setVoiceoverEnabled={setVoiceoverEnabled}
-						voiceoverFileName={null}
-						setVoiceoverFileName={() => {}}
+						voiceoverFileName={voiceoverFileName}
+						setVoiceoverFileName={setVoiceoverFileName}
 						voiceoverVolume={voiceoverVolume}
 						setVoiceoverVolume={setVoiceoverVolume}
 						voiceProvider={voiceProvider}
@@ -369,12 +657,12 @@ export default function SportsPage() {
 						syncVoiceSpeed={syncVoiceSpeed}
 						setSyncVoiceSpeed={setSyncVoiceSpeed}
 						videoTitle={videoTitle}
-						videoFilename={videoUrl ? videoTitle || "sports_clip.mp4" : null}
+						videoFilename={videoFilename}
 						duration={duration}
 						videoType={videoType}
 						setVideoType={handleVideoTypeChange}
-						processedVideoUrl={null}
-						processedFilename={null}
+						processedVideoUrl={processedVideoUrl}
+						processedFilename={processedFilename}
 						blackBgLayer={blackBgLayer}
 						setBlackBgLayer={setBlackBgLayer}
 						videoScale={videoScale}
@@ -385,8 +673,8 @@ export default function SportsPage() {
 						setOverlayChroma={setOverlayChroma}
 						currentScript={currentScript}
 						setCurrentScript={setCurrentScript}
-						onRegenerateScript={() => showDesignNotice("Sports স্ক্রিপ্ট পরের ধাপে যুক্ত হবে।")}
-						isGeneratingScript={false}
+						onRegenerateScript={() => {}}
+						isGeneratingScript={isGeneratingScript}
 						autoCaption={autoCaption}
 						setAutoCaption={setAutoCaption}
 						exportFps={exportFps}
@@ -399,21 +687,37 @@ export default function SportsPage() {
 						onSeek={(t) => setSeekTime(t + Math.random() * 0.0001)}
 						highlightClips={highlightClips}
 						setHighlightClips={setHighlightClips}
-						isDetectingHighlights={false}
-						highlightDetectSource=""
-						onDetectHighlights={() => showDesignNotice("Sports হাইলাইট ডিটেকশন পরের ধাপে যুক্ত হবে।")}
+						isDetectingHighlights={isDetectingHighlights}
+						highlightDetectSource={highlightDetectSource}
+						onDetectHighlights={handleDetectHighlights}
 						autoClipVoiceMode={autoClipVoiceMode}
 						setAutoClipVoiceMode={setAutoClipVoiceMode}
 						detectedCharacters={[]}
-						shortResults={[]}
-						onSelectShort={() => {}}
+						shortResults={shortResults}
+						onSelectShort={(item) => {
+							setProcessedVideoUrl(item.url);
+							setProcessedFilename(item.filename);
+							setPreviewMode("copyright_free");
+						}}
 					/>
 				</div>
 			</div>
 
-			{designNotice && (
-				<div className="fixed bottom-4 right-4 z-50 bg-[#141923] border border-[#00e5ff]/60 text-[#00e5ff] px-3.5 py-2 rounded-lg text-xs font-bold shadow-2xl">
-					⚽ {designNotice}
+			{createToast && (
+				<div className="fixed bottom-4 right-4 z-50 bg-[#12201b] border border-emerald-500/60 text-emerald-200 px-3.5 py-2.5 rounded-xl text-xs shadow-2xl flex items-center gap-3">
+					<CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+					<div className="flex flex-col">
+						<span className="font-bold text-white">{createToast.filename}</span>
+						<span className="text-[10px] text-emerald-300">📂 Documents/Studio/Sports</span>
+					</div>
+					<button
+						type="button"
+						onClick={handleOpenFolder}
+						className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+					>
+						<FolderOpen className="w-3 h-3" />
+						<span>Open</span>
+					</button>
 				</div>
 			)}
 		</div>

@@ -59,6 +59,8 @@ export async function POST(request) {
 			// Magic Outro & Engagement CTA
 			magicOutro = { enabled: false, clipFilename: "default_magic_outro.mp4" },
 			ctaOverlays = { enabled: false, showSubscribe: true, showLike: true, showShare: true, startBeforeEnd: 7 },
+			outputSubfolder = "",
+			customTitle = "",
 		} = data;
 
 		if (!filename) {
@@ -68,8 +70,11 @@ export async function POST(request) {
 			);
 		}
 
+		const safeSubfolder = String(outputSubfolder || "").replace(/[^a-zA-Z0-9_-]/g, "");
 		const uploadDir = path.join(process.cwd(), "public", "uploads");
-		const processedDir = path.join(process.cwd(), "public", "processed");
+		const processedDir = safeSubfolder
+			? path.join(process.cwd(), "public", "processed", safeSubfolder)
+			: path.join(process.cwd(), "public", "processed");
 		const bgmDir = path.join(process.cwd(), "public", "bgm");
 		const voiceDir = path.join(process.cwd(), "public", "voiceovers");
 		await fs.mkdir(processedDir, { recursive: true });
@@ -88,8 +93,10 @@ export async function POST(request) {
 
 		const metadata = await probeVideo(inputVideoPath);
 
-		// Resolve user's Documents/Studio directory
-		const studioDocsDir = path.join(os.homedir(), "Documents", "Studio");
+		// Resolve user's Documents/Studio (or subfolder e.g. Documents/Studio/Sports) directory
+		const studioDocsDir = safeSubfolder
+			? path.join(os.homedir(), "Documents", "Studio", safeSubfolder)
+			: path.join(os.homedir(), "Documents", "Studio");
 		await fs.mkdir(studioDocsDir, { recursive: true });
 
 		// Calculate next sequential number: 1., 2., 3., etc.
@@ -103,7 +110,8 @@ export async function POST(request) {
 			}
 		}
 
-		const rawTitle = filename.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, " ");
+		const titleBase = customTitle && String(customTitle).trim() ? String(customTitle) : filename;
+		const rawTitle = titleBase.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, " ");
 		const cleanTitle = rawTitle.trim() || "Studio_Video";
 		const outFileName = `${nextNumber}. ${cleanTitle}.mp4`;
 		const outputVideoPath = path.join(processedDir, outFileName);
@@ -805,12 +813,16 @@ export async function POST(request) {
 			console.warn("could not copy to documents studio folder");
 		}
 
+		const publicUrlPath = safeSubfolder
+			? `/processed/${safeSubfolder}/${outFileName}`
+			: `/processed/${outFileName}`;
+
 		return NextResponse.json({
 			success: true,
 			filename: outFileName,
-			url: `/processed/${outFileName}`,
+			url: publicUrlPath,
 			localDocPath,
-			message: `Exported successfully! Saved to Documents/Studio as "${outFileName}"`,
+			message: `Exported successfully! Saved to ${safeSubfolder ? `Documents/Studio/${safeSubfolder}` : "Documents/Studio"} as "${outFileName}"`,
 		});
 	} catch (error) {
 		console.error("Video processing error:", error);

@@ -769,6 +769,63 @@ export default function CapCutInspector({
 														</div>
 													</div>
 
+													{category === "sports" && (
+														<div className="flex items-center justify-between gap-2 bg-[#0d161d] px-2 py-1 rounded border border-[#1f3445]">
+															<label className="flex items-center gap-1.5 cursor-pointer">
+																<input
+																	type="checkbox"
+																	checked={Boolean(clip.hasGoal)}
+																	onChange={(e) => {
+																		const checked = e.target.checked;
+																		setHighlightClips &&
+																			setHighlightClips((prev) =>
+																				prev.map((c, i) =>
+																					i === idx
+																						? {
+																							...c,
+																							hasGoal: checked,
+																							goalTime:
+																								checked && (c.goalTime == null)
+																									? Number(Math.max(Number(c.start) + 2, Number(c.end) - 4.2).toFixed(1))
+																									: c.goalTime,
+																						}
+																						: c
+																				)
+																			);
+																	}}
+																	className="w-3 h-3 accent-amber-400 cursor-pointer"
+																/>
+																<span className="text-[9.5px] font-bold text-amber-300">
+																	⚽ Goal Slow-Mo (0.5x)
+																</span>
+															</label>
+															{clip.hasGoal ? (
+																<div className="flex items-center gap-1">
+																	<span className="text-[9px] text-slate-400">Goal(s):</span>
+																	<input
+																		type="number"
+																		step="0.5"
+																		min={Number(clip.start) || 0}
+																		max={Number(clip.end) || duration || 9999}
+																		value={clip.goalTime ?? Number(Math.max(Number(clip.start) + 2, Number(clip.end) - 4.2).toFixed(1))}
+																		onChange={(e) => {
+																			const gVal = Number.parseFloat(e.target.value) || 0;
+																			setHighlightClips &&
+																				setHighlightClips((prev) =>
+																					prev.map((c, i) => (i === idx ? { ...c, goalTime: gVal } : c))
+																				);
+																		}}
+																		className="w-12 bg-[#091016] border border-amber-500/40 rounded px-1 py-0.5 text-[9.5px] font-mono text-amber-300 text-right focus:outline-none"
+																	/>
+																</div>
+															) : (
+																<span className="text-[9px] font-mono text-slate-400">
+																	~{(Number(clip.end) - Number(clip.start)).toFixed(0)}s
+																</span>
+															)}
+														</div>
+													)}
+
 													{/* Per-Clip Character Dialogue Lines or Silent Scene Badge */}
 													{clip.hasVoice === false ? (
 														<div className="pt-1 border-t border-[#222e3e] text-[9px] text-slate-400 flex items-center gap-1">
@@ -799,16 +856,19 @@ export default function CapCutInspector({
 										type="button"
 										onClick={() => {
 											if (!setHighlightClips) return;
-											const maxD = Number(duration) || 30;
+											const maxD = Number(duration) || 32;
+											const spanLen = category === "sports" ? 32 : 8;
 											const s = Math.max(0, Math.min(maxD - 2, Number((currentTime || 0).toFixed(1))));
-											const e = Math.min(maxD, Number((s + 8).toFixed(1)));
+											const e = Math.min(maxD, Number((s + spanLen).toFixed(1)));
 											setHighlightClips((prev) => [
 												...prev,
 												{
 													id: `manual_${Date.now()}`,
 													start: s,
 													end: e,
-													label: "Manual Highlight",
+													hasGoal: category === "sports",
+													goalTime: category === "sports" ? Number(Math.max(s + 2, e - 4.2).toFixed(1)) : null,
+													label: category === "sports" ? "⚽ Goal Highlight" : "Manual Highlight",
 													reason: "Added manually",
 													enabled: true,
 												},
