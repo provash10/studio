@@ -61,6 +61,7 @@ export async function POST(request) {
 			ctaOverlays = { enabled: false, showSubscribe: true, showLike: true, showShare: true, startBeforeEnd: 7 },
 			outputSubfolder = "",
 			customTitle = "",
+			bottomMedia = { enabled: false, filename: null, type: "image", mute: true },
 		} = data;
 
 		if (!filename) {
@@ -310,6 +311,26 @@ export async function POST(request) {
 			}
 		}
 
+		// Input (Optional): Bottom 20% Media Slot (80% Main + 20% Video/Image Split)
+		let bottomInputIdx = -1;
+		let bottomHasAudio = false;
+		if (bottomMedia && bottomMedia.enabled && bottomMedia.filename) {
+			const botName = path.basename(bottomMedia.filename);
+			const botPath = path.join(uploadDir, botName);
+			if (fsSync.existsSync(botPath)) {
+				const isBotVideo =
+					bottomMedia.type === "video" || /\.(mp4|mov|webm|mkv|avi)$/i.test(botName);
+				if (isBotVideo) {
+					const botMeta = await probeVideo(botPath);
+					bottomHasAudio = Boolean(botMeta?.hasAudio && bottomMedia.mute === false);
+					ffmpegArgs.push("-stream_loop", "-1", "-i", botPath);
+				} else {
+					ffmpegArgs.push("-loop", "1", "-framerate", Number(fps) === 60 ? "60" : "30", "-i", botPath);
+				}
+				bottomInputIdx = currentInputIndex++;
+			}
+		}
+
 		// Input (Optional): Magic Outro Clip
 		let magicInputIdx = -1;
 		let magicClipPath = null;
@@ -450,7 +471,9 @@ export async function POST(request) {
 			baseV = "[vcolor]";
 		}
 
-		// 5. Black Background Layer, Custom Canvas Zoom & Pan Framing
+		// 5. Black Background Layer, Custom Canvas Zoom & Pan Framing (80% stage height when bottom media enabled)
+		const stageH = bottomInputIdx !== -1 ? 2 * Math.round((tH * 0.80) / 2) : tH;
+		const bottomSlotH = tH - stageH;
 		const parsedScale = Number(videoScale);
 		const effectiveFrameScale = Number.isFinite(parsedScale)
 			? Math.max(0.3, Math.min(5.0, parsedScale / 100))
@@ -462,29 +485,29 @@ export async function POST(request) {
 		if (!hasCustomPan && Math.abs(effectiveFrameScale - 1.0) < 0.002) {
 			// Direct format scaling with black padding (100% centered)
 			filters.push(
-				`${baseV}scale=${tW}:${tH}:force_original_aspect_ratio=decrease,pad=${tW}:${tH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vbgframe]`,
+				`${baseV}scale=${tW}:${stageH}:force_original_aspect_ratio=decrease,pad=${tW}:${stageH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vbgframe]`,
 			);
 			baseV = "[vbgframe]";
 		} else if (!hasCustomPan && effectiveFrameScale < 1.0) {
 			// Centered zoom-out (<100%) nested cleanly inside black canvas layer
 			const boxW = 2 * Math.max(16, Math.round((tW * effectiveFrameScale) / 2));
-			const boxH = 2 * Math.max(16, Math.round((tH * effectiveFrameScale) / 2));
+			const boxH = 2 * Math.max(16, Math.round((stageH * effectiveFrameScale) / 2));
 			filters.push(
 				`${baseV}scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease[vscaled]`,
 			);
 			filters.push(
-				`[vscaled]pad=${tW}:${tH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vbgframe]`,
+				`[vscaled]pad=${tW}:${stageH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vbgframe]`,
 			);
 			baseV = "[vbgframe]";
 		} else {
-			// Zoom-in (>100%) and/or custom X/Y pan offset: composite scaled frame over exact tW x tH black canvas
+			// Zoom-in (>100%) and/or custom X/Y pan offset: composite scaled frame over exact tW x stageH black canvas
 			const boxW = 2 * Math.max(16, Math.round((tW * effectiveFrameScale) / 2));
-			const boxH = 2 * Math.max(16, Math.round((tH * effectiveFrameScale) / 2));
+			const boxH = 2 * Math.max(16, Math.round((stageH * effectiveFrameScale) / 2));
 			const shiftPxX = Math.round((tW * panX) / 100);
-			const shiftPxY = Math.round((tH * panY) / 100);
+			const shiftPxY = Math.round((stageH * panY) / 100);
 			filters.push(`${baseV}split=2[vfr_bgsrc][vfr_fgsrc]`);
 			filters.push(
-				`[vfr_bgsrc]scale=${tW}:${tH},drawbox=x=0:y=0:w=iw:h=ih:color=black@1:t=fill,setsar=1[vfr_bg]`,
+				`[vfr_bgsrc]scale=${tW}:${stageH},drawbox=x=0:y=0:w=iw:h=ih:color=black@1:t=fill,setsar=1[vfr_bg]`,
 			);
 			filters.push(
 				`[vfr_fgsrc]scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease,setsar=1[vfr_fg]`,
@@ -513,6 +536,17 @@ export async function POST(request) {
 			rawDuration = hookDur + rawDuration;
 		}
 		const targetDuration = rawDuration / effectiveSpeed;
+
+		// 6.1 Stack Bottom 20% Video / Image Media below 80% Main Stage (exact tW x tH output)
+		if (bottomInputIdx !== -1 && bottomSlotH >= 16) {
+			const outFps = Number(fps) === 60 ? 60 : 30;
+			filters.push(`${baseV}fps=${outFps},setsar=1,format=yuv420p[vtop80]`);
+			filters.push(
+				`[${bottomInputIdx}:v]scale=${tW}:${bottomSlotH}:force_original_aspect_ratio=increase,crop=${tW}:${bottomSlotH},fps=${outFps},setsar=1,format=yuv420p,trim=0:${targetDuration.toFixed(3)},setpts=PTS-STARTPTS[vbot20]`,
+			);
+			filters.push(`[vtop80][vbot20]vstack=inputs=2[vsplit8020]`);
+			baseV = "[vsplit8020]";
+		}
 
 		// 6.2 Seamless 2.50s Anti-Copyright Cuts & Invisible Micro-Dissolve Transition
 		// Breaks >2.50s continuous Content ID matching with a 2-frame imperceptible transition & GOP keyframe reset,
@@ -680,6 +714,13 @@ export async function POST(request) {
 			}
 			filters.push(`[${bgmInputIdx}:a]volume=${bVol.toFixed(2)}[abgm]`);
 			audioMixLabels.push("[abgm]");
+		}
+
+		if (bottomInputIdx !== -1 && bottomHasAudio) {
+			filters.push(
+				`[${bottomInputIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${targetDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=0.80[abottom]`,
+			);
+			audioMixLabels.push("[abottom]");
 		}
 
 		// (c) Voiceover Track: Per-Clip Synced Concat OR Single Full-Length Track

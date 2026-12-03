@@ -47,6 +47,44 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [blackBgLayer, setBlackBgLayer] = useState(category === "magic" ? false : true); // black.jpg solid layer (disabled in magic mode)
 	const [videoScale, setVideoScale] = useState(category === "magic" ? 100 : 94); // 100% scale in magic, 94% scale in copyright mode
 	const [videoPosition, setVideoPosition] = useState({ x: 0, y: 0 }); // Canvas pan offset (% of frame width/height)
+	// Optional 80% Main + 20% Bottom Video/Image Split (Default OFF across all modes)
+	const [bottomMedia, setBottomMedia] = useState({
+		enabled: false,
+		filename: null,
+		url: null,
+		type: "image",
+		mute: true,
+		title: "",
+	});
+	const [isUploadingBottomMedia, setIsUploadingBottomMedia] = useState(false);
+	const handleUploadBottomMedia = async (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		setIsUploadingBottomMedia(true);
+		try {
+			const formData = new FormData();
+			formData.append("file", file);
+			const res = await fetch("/api/upload", { method: "POST", body: formData });
+			const data = await res.json();
+			if (data.success) {
+				const isVideoFile = file.type?.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)$/i.test(file.name);
+				setBottomMedia((prev) => ({
+					...(prev || {}),
+					enabled: true,
+					filename: data.filename,
+					url: data.url,
+					type: isVideoFile ? "video" : "image",
+					title: file.name,
+				}));
+			} else {
+				alert(data.error || "Bottom media upload failed");
+			}
+		} catch (err) {
+			alert(err.message || "Bottom media upload failed");
+		} finally {
+			setIsUploadingBottomMedia(false);
+		}
+	};
 	const [overlayChroma, setOverlayChroma] = useState(category === "magic" ? false : true);
 	const [autoTrim40s, setAutoTrim40s] = useState(false);
 	const [trimStart, setTrimStart] = useState(0);
@@ -637,6 +675,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						blackBgLayer: isMagic ? false : blackBgLayer,
 						videoScale: Number(videoScale) || (isMagic ? 100 : 94),
 						videoPosition: videoPosition || { x: 0, y: 0 },
+						bottomMedia,
 						applyZoom: isMagic ? false : applyZoom,
 						seamlessCut25s: isMagic ? false : (editMode === "auto" ? true : Boolean(seamlessCut25s)),
 						colorFilter: isMagic ? "none" : colorFilter,
@@ -984,6 +1023,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		blackBgLayer: isMagic ? false : blackBgLayer,
 		videoScale: Number(videoScale) || (isMagic ? 100 : 94),
 		videoPosition: videoPosition || { x: 0, y: 0 },
+		bottomMedia,
 		applyZoom: isMagic ? false : applyZoom,
 		seamlessCut25s: isMagic ? false : editMode === "auto" ? true : Boolean(seamlessCut25s),
 		colorFilter: isMagic ? "none" : colorFilter,
@@ -1493,6 +1533,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 					blackBgLayer: isMagic ? false : blackBgLayer,
 					videoScale: Number(videoScale) || (isMagic ? 100 : 94),
 					videoPosition: videoPosition || { x: 0, y: 0 },
+					bottomMedia,
 					applyZoom: isMagic ? false : applyZoom,
 		seamlessCut25s: isMagic ? false : editMode === "auto" ? true : Boolean(seamlessCut25s),
 					colorFilter: isMagic ? "none" : colorFilter,
@@ -1797,6 +1838,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						setPreviewMode={setPreviewMode}
 						onExport={handleExport}
 						category={category}
+						bottomMedia={bottomMedia}
 					/>
 				</div>
 
@@ -1896,6 +1938,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 							setProcessedFilename(item.filename);
 							setPreviewMode("copyright_free");
 						}}
+						bottomMedia={bottomMedia}
+						setBottomMedia={setBottomMedia}
+						onUploadBottomMedia={handleUploadBottomMedia}
+						isUploadingBottomMedia={isUploadingBottomMedia}
 					/>
 				</div>
 			</div>

@@ -228,8 +228,111 @@ def draw_player_markers(img, players, ball, next_ball, frame_idx):
                     break
 
 
-def draw_hud_badges(img, t_sec, ball_found, is_goal_moment, is_replay, replay_label="INSTANT REPLAY 0.5x"):
-    """Draw consistent per-second tactical status, goal flash banner, and replay watermark."""
+def draw_vector_trophy(img, cx, cy, scale=1.0):
+    """Draw a bright golden trophy cup icon cleanly in OpenCV (BGR)."""
+    s = scale
+    gold = (0, 215, 255)
+    dark_gold = (0, 155, 215)
+    # Cup bowl
+    pts = np.array([
+        [int(cx - 10 * s), int(cy - 10 * s)],
+        [int(cx + 10 * s), int(cy - 10 * s)],
+        [int(cx + 6 * s), int(cy + 2 * s)],
+        [int(cx - 6 * s), int(cy + 2 * s)],
+    ], np.int32)
+    cv2.fillPoly(img, [pts], gold, cv2.LINE_AA)
+    cv2.polylines(img, [pts], True, (0, 0, 0), 1, cv2.LINE_AA)
+    # Handles
+    cv2.ellipse(img, (int(cx - 10 * s), int(cy - 5 * s)), (int(4 * s), int(5 * s)), 0, 90, 270, dark_gold, 2, cv2.LINE_AA)
+    cv2.ellipse(img, (int(cx + 10 * s), int(cy - 5 * s)), (int(4 * s), int(5 * s)), 0, -90, 90, dark_gold, 2, cv2.LINE_AA)
+    # Stem & base
+    cv2.line(img, (int(cx), int(cy + 2 * s)), (int(cx), int(cy + 9 * s)), gold, max(2, int(3 * s)), cv2.LINE_AA)
+    cv2.rectangle(img, (int(cx - 7 * s), int(cy + 9 * s)), (int(cx + 7 * s), int(cy + 13 * s)), dark_gold, -1)
+
+
+def draw_vector_ball_icon(img, cx, cy, rad=11, frame_idx=0):
+    """Draw a crisp rotating black-and-white vector soccer ball icon."""
+    ix, iy = int(cx), int(cy)
+    cv2.circle(img, (ix, iy), rad + 1, (0, 0, 0), -1, cv2.LINE_AA)
+    cv2.circle(img, (ix, iy), rad, (250, 252, 255), -1, cv2.LINE_AA)
+    # Center pentagon + seams
+    rot = math.radians((frame_idx * 6) % 360)
+    pent = []
+    for k in range(5):
+        a = rot + k * (2 * math.pi / 5)
+        pent.append([int(ix + rad * 0.42 * math.cos(a)), int(iy + rad * 0.42 * math.sin(a))])
+        ox = int(ix + rad * 0.92 * math.cos(a))
+        oy = int(iy + rad * 0.92 * math.sin(a))
+        cv2.line(img, (pent[-1][0], pent[-1][1]), (ox, oy), (30, 35, 45), 1, cv2.LINE_AA)
+    cv2.fillPoly(img, [np.array(pent, np.int32)], (25, 30, 38), cv2.LINE_AA)
+
+
+def draw_sparkle_star(img, cx, cy, size, color):
+    """Draw a crisp 4-point celebration sparkle star."""
+    ix, iy = int(cx), int(cy)
+    pts = np.array([
+        [ix, iy - size],
+        [ix + max(2, size // 4), iy - max(2, size // 4)],
+        [ix + size, iy],
+        [ix + max(2, size // 4), iy + max(2, size // 4)],
+        [ix, iy + size],
+        [ix - max(2, size // 4), iy + max(2, size // 4)],
+        [ix - size, iy],
+        [ix - max(2, size // 4), iy - max(2, size // 4)],
+    ], np.int32)
+    cv2.fillPoly(img, [pts], color, cv2.LINE_AA)
+
+
+def draw_goal_celebration(img, frame_idx, w, h):
+    """Render joyful celebratory icons: animated confetti burst, trophy, soccer ball, sparkles & banner."""
+    # 1. Animated multi-color confetti & twinkling stars around edges and upper stage
+    palette = [
+        (0, 230, 255),   # Gold
+        (255, 229, 0),   # Cyan
+        (140, 255, 90),  # Emerald
+        (180, 90, 255),  # Festive magenta
+        (255, 255, 255), # White
+    ]
+    for k in range(18):
+        col = palette[k % len(palette)]
+        # Deterministic lively swirling trajectories
+        px = int(((k * 137 + frame_idx * (3 + (k % 4))) % max(60, w - 40)) + 20)
+        py = int(((k * 67 + frame_idx * (4 + (k % 3))) % max(80, int(h * 0.42))) + 18)
+        if k % 3 == 0:
+            star_sz = 6 + int(3 * abs(math.sin(frame_idx * 0.25 + k)))
+            draw_sparkle_star(img, px, py, star_sz, col)
+        else:
+            ang = frame_idx * 0.18 + k
+            dx = int(round(8 * math.cos(ang)))
+            dy = int(round(5 * math.sin(ang)))
+            cv2.line(img, (px - dx, py - dy), (px + dx, py + dy), col, 3, cv2.LINE_AA)
+
+    # 2. Celebratory golden border shimmer
+    pulse_thick = 3 + int(round(2 * abs(math.sin(frame_idx * 0.2))))
+    cv2.rectangle(img, (3, 3), (w - 3, h - 3), (0, 220, 255), pulse_thick)
+
+    # 3. Joyful animated Banner with Trophy + Soccer Ball Icons
+    bounce = int(round(4 * math.sin(frame_idx * 0.35)))
+    bw = min(w - 28, 340)
+    bx = max(14, (w - bw) // 2)
+    by = 52 + bounce
+    bh = 48
+
+    overlay = img.copy()
+    cv2.rectangle(overlay, (bx, by), (bx + bw, by + bh), (14, 22, 34), -1)
+    cv2.addWeighted(overlay, 0.88, img, 0.12, 0, img)
+    cv2.rectangle(img, (bx, by), (bx + bw, by + bh), (0, 225, 255), 2)
+
+    draw_vector_ball_icon(img, bx + 26, by + bh // 2, rad=12, frame_idx=frame_idx)
+    draw_vector_trophy(img, bx + bw - 26, by + bh // 2, scale=1.05)
+
+    cv2.putText(img, "GOAL!!  CELEBRATION!", (bx + 48, by + 31), cv2.FONT_HERSHEY_SIMPLEX, 0.68, (0, 235, 255), 2, cv2.LINE_AA)
+    draw_sparkle_star(img, bx - 10, by + 6, 8, (0, 230, 255))
+    draw_sparkle_star(img, bx + bw + 10, by + bh - 6, 8, (255, 229, 0))
+
+
+def draw_hud_badges(img, t_sec, ball_found, is_goal_moment, is_replay, frame_idx=0, replay_label="INSTANT REPLAY 0.5x"):
+    """Draw consistent per-second tactical status, joyful goal celebration icons, and replay watermark."""
     h, w = img.shape[:2]
 
     # Top-left live tactical tracker status pill
@@ -242,19 +345,13 @@ def draw_hud_badges(img, t_sec, ball_found, is_goal_moment, is_replay, replay_la
     cv2.putText(img, status_txt, (42, 33), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (240, 248, 255), 1, cv2.LINE_AA)
 
     if is_replay:
-        # Broadcast Replay Pill at top-right + subtle cyan frame rim
+        # Broadcast Replay Pill at top-right
         cv2.rectangle(img, (w - 245, 14), (w - 16, 44), (18, 24, 38), -1)
         cv2.rectangle(img, (w - 245, 14), (w - 16, 44), (0, 230, 255), 2)
         cv2.putText(img, replay_label, (w - 232, 34), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (0, 230, 255), 2, cv2.LINE_AA)
-        cv2.rectangle(img, (4, 4), (w - 4, h - 4), (0, 229, 255), 3)
 
     if is_goal_moment:
-        # Dramatic GOAL! Banner centered near top
-        bw = 260
-        bx = max(20, (w - bw) // 2)
-        cv2.rectangle(img, (bx, 52), (bx + bw, 94), (16, 20, 30), -1)
-        cv2.rectangle(img, (bx, 52), (bx + bw, 94), (0, 230, 255), 2)
-        cv2.putText(img, "GOAL!!  MOMENT", (bx + 26, 80), cv2.FONT_HERSHEY_SIMPLEX, 0.78, (0, 235, 255), 2, cv2.LINE_AA)
+        draw_goal_celebration(img, frame_idx, w, h)
 
 
 def process_sports_clip(args):
@@ -422,6 +519,7 @@ def process_sports_clip(args):
             ball_found=(b is not None),
             is_goal_moment=(goal_badge or is_replay),
             is_replay=is_replay,
+            frame_idx=frame_idx,
         )
         return frame
 

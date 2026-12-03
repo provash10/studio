@@ -130,6 +130,10 @@ export default function CapCutInspector({
 	detectedCharacters = [],
 	shortResults = [],
 	onSelectShort,
+	bottomMedia = { enabled: false, filename: null, url: null, type: "image", mute: true, title: "" },
+	setBottomMedia,
+	onUploadBottomMedia,
+	isUploadingBottomMedia = false,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -503,6 +507,96 @@ export default function CapCutInspector({
 							</div>
 						</div>
 					)}
+
+					{/* 📐 80% Main + 20% Bottom Video/Image Split Card (Available in ALL Modes, Default OFF) */}
+					<div className="bg-[#14171f] border border-[#2a3140] rounded-xl p-2.5 flex flex-col gap-2 shadow-md">
+						<div className="flex items-center justify-between gap-2">
+							<div className="flex items-center gap-1.5 min-w-0">
+								<Layers className="w-3.5 h-3.5 text-[#00e5ff] shrink-0" />
+								<div className="flex flex-col leading-tight min-w-0">
+									<span className="text-[10.5px] font-bold text-white truncate">80% Main + 20% Bottom</span>
+									<span className="text-[8.5px] text-slate-400 truncate">নিচে অন্য ভিডিও বা ছবি (ডিফল্ট OFF)</span>
+								</div>
+							</div>
+							<button
+								type="button"
+								onClick={() =>
+									setBottomMedia &&
+									setBottomMedia((prev) => ({ ...(prev || {}), enabled: !prev?.enabled }))
+								}
+								className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer shrink-0 ${
+									bottomMedia?.enabled
+										? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+										: "bg-[#1a1d26] text-slate-400 border-[#2b2f3d] hover:text-white"
+								}`}
+							>
+								{bottomMedia?.enabled ? "✓ 80/20 ON" : "🚫 OFF"}
+							</button>
+						</div>
+
+						{bottomMedia?.enabled && (
+							<div className="flex flex-col gap-2 bg-[#0f1219] p-2 rounded-lg border border-[#222836]">
+								<label className="w-full py-1.5 px-2.5 rounded-lg border border-dashed border-[#00e5ff]/45 hover:border-[#00e5ff] bg-[#141a24] text-[10px] font-bold text-[#00e5ff] flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+									<span>{isUploadingBottomMedia ? "আপলোড হচ্ছে..." : "📤 নিচের ২০% এর জন্য ভিডিও বা ছবি দিন"}</span>
+									<input
+										type="file"
+										accept="video/*,image/*"
+										onChange={(e) => {
+											if (onUploadBottomMedia) onUploadBottomMedia(e);
+											e.target.value = "";
+										}}
+										className="hidden"
+									/>
+								</label>
+
+								{bottomMedia?.url && (
+									<div className="flex items-center justify-between gap-2 bg-[#161b26] px-2 py-1.5 rounded border border-[#283142] text-[9.5px]">
+										<div className="flex items-center gap-1.5 min-w-0">
+											<span className="px-1.5 py-0.5 rounded bg-[#00e5ff]/15 text-[#00e5ff] font-mono font-bold uppercase text-[8.5px]">
+												{bottomMedia.type === "video" ? "VIDEO" : "IMAGE"}
+											</span>
+											<span className="text-slate-200 truncate">{bottomMedia.title || bottomMedia.filename}</span>
+										</div>
+										<div className="flex items-center gap-1 shrink-0">
+											{bottomMedia.type === "video" && (
+												<button
+													type="button"
+													onClick={() =>
+														setBottomMedia &&
+														setBottomMedia((prev) => ({ ...(prev || {}), mute: prev?.mute === false }))
+													}
+													className={`px-1.5 py-0.5 rounded border text-[8.5px] font-bold cursor-pointer ${
+														bottomMedia.mute !== false
+															? "bg-[#1a1d26] text-slate-400 border-[#2e3342]"
+															: "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
+													}`}
+													title="নিচের ভিডিওর সাউন্ড মিউট বা চালু করুন"
+												>
+													{bottomMedia.mute !== false ? "🔇 Muted" : "🔊 Sound"}
+												</button>
+											)}
+											<button
+												type="button"
+												onClick={() =>
+													setBottomMedia &&
+													setBottomMedia((prev) => ({
+														...(prev || {}),
+														filename: null,
+														url: null,
+														title: "",
+													}))
+												}
+												className="p-1 rounded bg-[#2a1519] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer"
+												title="নিচের মিডিয়া মুছুন"
+											>
+												<Trash2 className="w-2.5 h-2.5" />
+											</button>
+										</div>
+									</div>
+								)}
+							</div>
+						)}
+					</div>
 
 					{/* ✂️ Auto Clipper / Sports Important Parts Card */}
 					{(category === "long" || category === "sports") && (

@@ -27,6 +27,16 @@ export default function SportsPage() {
 	const [blackBgLayer, setBlackBgLayer] = useState(true);
 	const [videoScale, setVideoScale] = useState(100);
 	const [videoPosition, setVideoPosition] = useState({ x: 0, y: 0 });
+	// Optional 80% Main + 20% Bottom Media Split (Default OFF)
+	const [bottomMedia, setBottomMedia] = useState({
+		enabled: false,
+		filename: null,
+		url: null,
+		type: "image",
+		mute: true,
+		title: "",
+	});
+	const [isUploadingBottomMedia, setIsUploadingBottomMedia] = useState(false);
 	const [overlayChroma, setOverlayChroma] = useState(true);
 	const [autoTrim40s, setAutoTrim40s] = useState(false);
 	const [trimStart, setTrimStart] = useState(0);
@@ -124,6 +134,35 @@ export default function SportsPage() {
 			});
 		} catch (e) {
 			console.warn("Open Sports folder error:", e);
+		}
+	};
+
+	const handleUploadBottomMedia = async (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		setIsUploadingBottomMedia(true);
+		try {
+			const formData = new FormData();
+			formData.append("file", file);
+			const res = await fetch("/api/upload", { method: "POST", body: formData });
+			const data = await res.json();
+			if (data.success) {
+				const isVideoFile = file.type?.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)$/i.test(file.name);
+				setBottomMedia((prev) => ({
+					...(prev || {}),
+					enabled: true,
+					filename: data.filename,
+					url: data.url,
+					type: isVideoFile ? "video" : "image",
+					title: file.name,
+				}));
+			} else {
+				alert(data.error || "Bottom media upload failed");
+			}
+		} catch (err) {
+			alert(err.message || "Bottom media upload failed");
+		} finally {
+			setIsUploadingBottomMedia(false);
 		}
 	};
 
@@ -349,6 +388,7 @@ export default function SportsPage() {
 						trackStride: 3,
 						videoScale,
 						videoPosition,
+						bottomMedia,
 						blackBgLayer,
 						seamlessCut25s: editMode === "auto" ? true : Boolean(seamlessCut25s),
 						colorFilter,
@@ -607,6 +647,7 @@ export default function SportsPage() {
 						setPreviewMode={setPreviewMode}
 						onExport={handleExport}
 						category="sports"
+						bottomMedia={bottomMedia}
 					/>
 				</div>
 
@@ -699,6 +740,10 @@ export default function SportsPage() {
 							setProcessedFilename(item.filename);
 							setPreviewMode("copyright_free");
 						}}
+						bottomMedia={bottomMedia}
+						setBottomMedia={setBottomMedia}
+						onUploadBottomMedia={handleUploadBottomMedia}
+						isUploadingBottomMedia={isUploadingBottomMedia}
 					/>
 				</div>
 			</div>

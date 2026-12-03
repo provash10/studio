@@ -77,8 +77,10 @@ export default function CapCutPlayer({
 	setPreviewMode,
 	onExport,
 	category = "main",
+	bottomMedia = { enabled: false, url: null, type: "image", mute: true },
 }) {
 	const videoRef = useRef(null);
+	const bottomVideoRef = useRef(null);
 	const voiceAudioRef = useRef(null);
 	const bgmAudioRef = useRef(null);
 	const canvasRef = useRef(null);
@@ -194,6 +196,7 @@ export default function CapCutPlayer({
 	}, [isDraggingSticker, setStickerPosition]);
 
 	const isCopyrightFreeActive = previewMode === "copyright_free" && Boolean(processedVideoUrl);
+	const hasBottomSlot = Boolean(bottomMedia?.enabled && bottomMedia?.url && !isCopyrightFreeActive);
 	const activeVideoSrc = isCopyrightFreeActive ? processedVideoUrl : videoUrl;
 	const displayDuration = isCopyrightFreeActive && previewDuration > 0 ? previewDuration : duration;
 	const isClipperMode = category === "long" || category === "sports";
@@ -279,6 +282,16 @@ export default function CapCutPlayer({
 				bgmAudioRef.current.play().catch(() => {});
 			} else {
 				bgmAudioRef.current.pause();
+			}
+		}
+
+		// 3. Synchronized Bottom 20% Media Video (if enabled)
+		if (bottomVideoRef.current && hasBottomSlot && bottomMedia?.type === "video") {
+			if (shouldPlay) {
+				bottomVideoRef.current.muted = bottomMedia?.mute !== false;
+				bottomVideoRef.current.play().catch(() => {});
+			} else {
+				bottomVideoRef.current.pause();
 			}
 		}
 	};
@@ -669,8 +682,8 @@ export default function CapCutPlayer({
 					onDoubleClick={() => {
 						if (activeVideoSrc && !isCopyrightFreeActive) resetVideoFraming();
 					}}
-					className={`relative bg-black flex items-center justify-center shadow-2xl transition-all duration-200 border border-[#232429] mx-auto ${
-						activeVideoSrc && !isCopyrightFreeActive ? "overflow-visible" : "overflow-hidden"
+					className={`relative bg-black flex flex-col items-center justify-center shadow-2xl transition-all duration-200 border border-[#232429] mx-auto ${
+						activeVideoSrc && !isCopyrightFreeActive && !hasBottomSlot ? "overflow-visible" : "overflow-hidden"
 					}`}
 					style={{
 						aspectRatio:
@@ -702,6 +715,7 @@ export default function CapCutPlayer({
 						width: "100%",
 					}}
 				>
+					<div className={`relative w-full ${hasBottomSlot ? "h-[80%] overflow-hidden" : "h-full"} flex items-center justify-center`}>
 					{/* The Solid Black Base Layer (black.jpg) */}
 					{blackBgLayer && !isCopyrightFreeActive && (
 						<div className="absolute inset-0 bg-black z-0 pointer-events-none" />
@@ -1166,6 +1180,29 @@ export default function CapCutPlayer({
 									Voice script + ElevenLabs/TTS voiceover + 8 visual defenses
 								</span>
 							</div>
+						</div>
+					)}
+					</div>
+
+					{/* Bottom 20% Media Slot (Live Video Loop or Image Overlay) */}
+					{hasBottomSlot && (
+						<div className="relative z-[19] w-full h-[20%] bg-black border-t border-white/25 overflow-hidden shrink-0">
+							{bottomMedia.type === "video" ? (
+								<video
+									ref={bottomVideoRef}
+									src={bottomMedia.url}
+									muted={bottomMedia.mute !== false}
+									loop
+									playsInline
+									className="w-full h-full object-cover"
+								/>
+							) : (
+								<img
+									src={bottomMedia.url}
+									alt="Bottom 20% Media"
+									className="w-full h-full object-cover"
+								/>
+							)}
 						</div>
 					)}
 				</div>
