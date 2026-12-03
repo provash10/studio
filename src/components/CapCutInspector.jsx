@@ -504,13 +504,13 @@ export default function CapCutInspector({
 						</div>
 					)}
 
-					{/* ✂️ Auto Clipper Important Parts Card (Visible ONLY in Auto Clipper 'long' Category) */}
-					{category === "long" && (
+					{/* ✂️ Auto Clipper / Sports Important Parts Card */}
+					{(category === "long" || category === "sports") && (
 						<div className="bg-[#121822] border border-[#00e5ff]/50 rounded-xl p-3 flex flex-col gap-2.5 shadow-xl">
 							<div className="flex items-center justify-between pb-2 border-b border-[#223042]">
 								<div className="flex items-center gap-1.5 text-xs font-bold text-white">
 									<Scissors className="w-4 h-4 text-[#00e5ff]" />
-									<span>Auto Clipper (গুরুত্বপূর্ণ অংশ)</span>
+									<span>{category === "sports" ? "Sports (গুরুত্বপূর্ণ অংশ)" : "Auto Clipper (গুরুত্বপূর্ণ অংশ)"}</span>
 								</div>
 								<span className="text-[9px] text-[#00e5ff] font-mono bg-[#00e5ff]/15 px-2 py-0.5 rounded-full border border-[#00e5ff]/40 font-bold">
 									{aspectRatio === "9:16" ? "3-5 Shorts (9:16)" : "1 Long Video (16:9)"}
@@ -1311,7 +1311,7 @@ export default function CapCutInspector({
 								</div>
 
 								{/* Multi-Character Dialogue vs Single Narrator (also accessible right from Main & ASMR) */}
-								{category !== "long" && (
+								{category !== "long" && category !== "sports" && (
 									<div className="flex flex-col gap-1.5 bg-[#0e1118] p-1.5 rounded-lg border border-[#222836]">
 										<div className="grid grid-cols-2 gap-1.5">
 											<button

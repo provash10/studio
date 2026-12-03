@@ -196,9 +196,10 @@ export default function CapCutPlayer({
 	const isCopyrightFreeActive = previewMode === "copyright_free" && Boolean(processedVideoUrl);
 	const activeVideoSrc = isCopyrightFreeActive ? processedVideoUrl : videoUrl;
 	const displayDuration = isCopyrightFreeActive && previewDuration > 0 ? previewDuration : duration;
-	const voiceOffsetBase = category !== "long" && autoTrim40s ? (Number(trimStart) || 0) : 0;
+	const isClipperMode = category === "long" || category === "sports";
+	const voiceOffsetBase = !isClipperMode && autoTrim40s ? (Number(trimStart) || 0) : 0;
 	const activeRawSpan =
-		category !== "long" && autoTrim40s && trimEnd > trimStart
+		!isClipperMode && autoTrim40s && trimEnd > trimStart
 			? trimEnd - trimStart
 			: Math.max(1, Number(duration) || 30);
 
