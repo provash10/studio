@@ -6,8 +6,11 @@ import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
 import CapCutInspector from "@/components/CapCutInspector";
 import { CheckCircle2, FolderOpen, X } from "lucide-react";
+import { uploadMultipleAssets, uploadSingleAsset, sumTimelineDuration } from "@/lib/mediaUtils";
 
 export default function SportsPage() {
+	const [mediaItems, setMediaItems] = useState([]);
+	const [timelineClips, setTimelineClips] = useState([]);
 	const [videoFilename, setVideoFilename] = useState(null);
 	const [videoUrl, setVideoUrl] = useState(null);
 	const [videoTitle, setVideoTitle] = useState("");
@@ -137,28 +140,97 @@ export default function SportsPage() {
 		}
 	};
 
+	const syncPrimaryFromClips = (clips) => {
+		if (!clips || clips.length === 0) {
+			setVideoFilename(null);
+			setVideoUrl(null);
+			setVideoTitle("");
+			setDuration(0);
+			return;
+		}
+		const first = clips[0];
+		setVideoFilename(first.filename);
+		setVideoUrl(first.url);
+		setVideoTitle(clips.length > 1 ? `${first.title} (+${clips.length - 1})` : first.title);
+		setDuration(Number(sumTimelineDuration(clips).toFixed(2)));
+	};
+
+	const handleAddClipToTimeline = (mediaItem) => {
+		if (!mediaItem) return;
+		const nextClips = [
+			...timelineClips,
+			{ ...mediaItem, clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, mediaId: mediaItem.id },
+		];
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+		setProcessedVideoUrl(null);
+		setPreviewMode("raw");
+	};
+
+	const handleRemoveTimelineClip = (clipId) => {
+		const nextClips = timelineClips.filter((c) => c.clipId !== clipId);
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+		setCurrentTime(0);
+		setSeekTime(null);
+	};
+
+	const handleMoveTimelineClip = (clipId, delta) => {
+		const idx = timelineClips.findIndex((c) => c.clipId === clipId);
+		const target = idx + delta;
+		if (idx < 0 || target < 0 || target >= timelineClips.length) return;
+		const copy = [...timelineClips];
+		const [moved] = copy.splice(idx, 1);
+		copy.splice(target, 0, moved);
+		setTimelineClips(copy);
+		syncPrimaryFromClips(copy);
+	};
+
+	const handleUpdateTimelineClipDuration = (clipId, newDur) => {
+		const clamped = Math.max(0.5, Math.min(60, Number(newDur) || 4));
+		const nextClips = timelineClips.map((c) => (c.clipId === clipId ? { ...c, duration: clamped } : c));
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+	};
+
+	const handleDeleteMediaItem = (mediaId) => {
+		const victim = mediaItems.find((m) => m.id === mediaId);
+		const nextMedia = mediaItems.filter((m) => m.id !== mediaId);
+		const nextClips = timelineClips.filter((c) => c.mediaId !== mediaId && c.id !== mediaId);
+		setMediaItems(nextMedia);
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+		if (victim?.filename && !victim.filename.startsWith("sample_")) {
+			fetch(`/api/upload?filename=${encodeURIComponent(victim.filename)}`, { method: "DELETE" }).catch(() => {});
+		}
+	};
+
+	const handleUseAsBottomMedia = (mediaItem) => {
+		if (!mediaItem) return;
+		setBottomMedia((prev) => ({
+			...(prev || {}),
+			enabled: true,
+			filename: mediaItem.filename,
+			url: mediaItem.url,
+			type: mediaItem.type,
+			title: mediaItem.title,
+		}));
+	};
+
 	const handleUploadBottomMedia = async (e) => {
 		const file = e.target.files?.[0];
 		if (!file) return;
 		setIsUploadingBottomMedia(true);
 		try {
-			const formData = new FormData();
-			formData.append("file", file);
-			const res = await fetch("/api/upload", { method: "POST", body: formData });
-			const data = await res.json();
-			if (data.success) {
-				const isVideoFile = file.type?.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)$/i.test(file.name);
-				setBottomMedia((prev) => ({
-					...(prev || {}),
-					enabled: true,
-					filename: data.filename,
-					url: data.url,
-					type: isVideoFile ? "video" : "image",
-					title: file.name,
-				}));
-			} else {
-				alert(data.error || "Bottom media upload failed");
-			}
+			const uploaded = await uploadSingleAsset(file);
+			setBottomMedia((prev) => ({
+				...(prev || {}),
+				enabled: true,
+				filename: uploaded.filename,
+				url: uploaded.url,
+				type: uploaded.type,
+				title: uploaded.title,
+			}));
 		} catch (err) {
 			alert(err.message || "Bottom media upload failed");
 		} finally {
@@ -196,38 +268,42 @@ export default function SportsPage() {
 		}
 	};
 
-	const handleFileUpload = async (e) => {
-		const file = e.target.files?.[0];
-		if (!file) return;
+	const handleFileUpload = async (fileOrFiles) => {
+		if (!fileOrFiles) return;
+		const files = fileOrFiles instanceof File ? [fileOrFiles] : (fileOrFiles?.target?.files ? Array.from(fileOrFiles.target.files) : Array.from(fileOrFiles));
+		if (files.length === 0) return;
+
 		setIsUploading(true);
 		setErrorMessage("");
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setShortResults([]);
 		setPreviewMode("raw");
-		setVideoScale(100);
-		setVideoPosition({ x: 0, y: 0 });
 		setCurrentTime(0);
 		setSeekTime(null);
 
-		const formData = new FormData();
-		formData.append("file", file);
 		try {
-			const res = await fetch("/api/upload", { method: "POST", body: formData });
-			const data = await res.json();
-			if (data.success) {
-				const dur = data.metadata?.duration || 32;
-				setVideoFilename(data.filename);
-				setVideoUrl(data.url);
-				setVideoTitle(file.name);
-				setDuration(dur);
+			const uploaded = await uploadMultipleAssets(files);
+			if (uploaded.length === 0) return;
+			const isFirst = timelineClips.length === 0;
+			const newClips = uploaded.map((item) => ({
+				...item,
+				clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+				mediaId: item.id,
+			}));
+			const merged = [...timelineClips, ...newClips];
+			setMediaItems((prev) => [...prev, ...uploaded]);
+			setTimelineClips(merged);
+			syncPrimaryFromClips(merged);
+
+			if (isFirst && uploaded[0].type === "video") {
+				setVideoScale(100);
+				setVideoPosition({ x: 0, y: 0 });
 				setTrimStart(0);
-				setTrimEnd(dur);
+				setTrimEnd(uploaded[0].duration || 32);
 				setHighlightClips([]);
 				setHighlightDetectSource("");
-				handleDetectHighlights(data.filename, aspectRatio === "9:16" ? "short" : "long", file.name);
-			} else {
-				setErrorMessage(data.error || "Upload failed");
+				handleDetectHighlights(uploaded[0].filename, aspectRatio === "9:16" ? "short" : "long", uploaded[0].title);
 			}
 		} catch (err) {
 			setErrorMessage(err.message);
@@ -237,10 +313,19 @@ export default function SportsPage() {
 	};
 
 	const handleLoadSample = () => {
-		setVideoFilename("sample_crash.mp4");
-		setVideoUrl("/uploads/sample_crash.mp4");
-		setVideoTitle("Sample Sports Match");
-		setDuration(36.22);
+		const sampleItem = {
+			id: `sample_${Date.now()}`,
+			filename: "sample_crash.mp4",
+			url: "/uploads/sample_crash.mp4",
+			title: "Sample Sports Match",
+			type: "video",
+			duration: 36.22,
+			hasAudio: true,
+		};
+		const clipItem = { ...sampleItem, clipId: `clip_sample_${Date.now()}`, mediaId: sampleItem.id };
+		setMediaItems((prev) => [sampleItem, ...prev.filter((m) => m.filename !== "sample_crash.mp4")]);
+		setTimelineClips([clipItem]);
+		syncPrimaryFromClips([clipItem]);
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setShortResults([]);
@@ -251,11 +336,13 @@ export default function SportsPage() {
 	};
 
 	const handleDeleteVideo = async () => {
-		if (videoFilename && !videoFilename.startsWith("sample_")) {
-			try {
-				await fetch(`/api/upload?filename=${encodeURIComponent(videoFilename)}`, { method: "DELETE" });
-			} catch {}
+		for (const item of mediaItems) {
+			if (item.filename && !item.filename.startsWith("sample_")) {
+				fetch(`/api/upload?filename=${encodeURIComponent(item.filename)}`, { method: "DELETE" }).catch(() => {});
+			}
 		}
+		setMediaItems([]);
+		setTimelineClips([]);
 		setVideoFilename(null);
 		setVideoUrl(null);
 		setVideoTitle("");
@@ -335,6 +422,67 @@ export default function SportsPage() {
 		setShortResults([]);
 
 		try {
+			// If user built a multi-clip / image sequence (e.g. 2 clips or image + video), render via unified stitcher into Documents/Studio/Sports!
+			if (timelineClips.length > 1 || timelineClips[0]?.type === "image") {
+				setCreatingStatus(`(${timelineClips.length}টি ক্লিপ/ছবি) Sports শর্ট তৈরি ও Documents/Studio/Sports-এ সেভ হচ্ছে...`);
+				const seqRes = await fetch("/api/process", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						filename: videoFilename,
+						outputSubfolder: "Sports",
+						aspectRatio,
+						resolution,
+						timelineClips: timelineClips.map((c) => ({
+							filename: c.filename,
+							type: c.type,
+							duration: c.duration,
+							hasAudio: c.hasAudio,
+						})),
+						videoScale,
+						videoPosition,
+						bottomMedia,
+						blackBgLayer,
+						seamlessCut25s: editMode === "auto" ? true : Boolean(seamlessCut25s),
+						mirror: false,
+						applyZoom: false,
+						colorFilter,
+						brightness,
+						contrast,
+						saturation,
+						videoSpeed: Math.max(1.0, Number(videoSpeed) || 1.06),
+						muteOriginalAudio: Boolean(muteOriginalAudio),
+						originalAudioVolume: muteOriginalAudio ? 0.0 : Number(originalAudioVolume) || 1.0,
+						bgmEnabled: Boolean(bgmEnabled),
+						bgmTrackName: bgmTrackName || "bg3.mp4",
+						bgmVolume: Number(bgmVolume) || 0.15,
+						metadataClean: true,
+						autoCaption: autoCaption.enabled ? autoCaption : { enabled: false, segments: [] },
+						fps: exportFps,
+						textOverlay,
+						showTextOverlay,
+						textPosition,
+						textScale,
+						stickerOverlay,
+						showStickerOverlay,
+						stickerPosition,
+						stickerScale,
+					}),
+				});
+				const seqData = await seqRes.json();
+				if (seqData.success) {
+					setProcessedVideoUrl(seqData.url);
+					setProcessedFilename(seqData.filename);
+					setPreviewMode("copyright_free");
+					setCreatingStatus("✓ Sports শর্ট তৈরি ও Documents/Studio/Sports-এ সেভ হয়েছে!");
+					setCreateToast({ filename: seqData.filename, localDocPath: seqData.localDocPath });
+					setTimeout(() => setCreateToast(null), 7000);
+					return seqData;
+				}
+				setErrorMessage(seqData.error || "Sports sequence render failed");
+				return null;
+			}
+
 			const enabled = highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 1);
 			const targetClips =
 				enabled.length > 0
@@ -516,6 +664,14 @@ export default function SportsPage() {
 						onLoadSample={handleLoadSample}
 						onDeleteVideo={handleDeleteVideo}
 						onDeleteRendered={handleDeleteRendered}
+						mediaItems={mediaItems}
+						timelineClips={timelineClips}
+						onAddClipToTimeline={handleAddClipToTimeline}
+						onRemoveTimelineClip={handleRemoveTimelineClip}
+						onMoveTimelineClip={handleMoveTimelineClip}
+						onUpdateTimelineClipDuration={handleUpdateTimelineClipDuration}
+						onDeleteMediaItem={handleDeleteMediaItem}
+						onUseAsBottomMedia={handleUseAsBottomMedia}
 						uploadedVideo={videoUrl}
 						videoTitle={videoTitle}
 						duration={duration}
@@ -648,6 +804,7 @@ export default function SportsPage() {
 						onExport={handleExport}
 						category="sports"
 						bottomMedia={bottomMedia}
+						timelineClips={timelineClips}
 					/>
 				</div>
 

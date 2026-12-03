@@ -78,6 +78,7 @@ export default function CapCutPlayer({
 	onExport,
 	category = "main",
 	bottomMedia = { enabled: false, url: null, type: "image", mute: true },
+	timelineClips = [],
 }) {
 	const videoRef = useRef(null);
 	const bottomVideoRef = useRef(null);
@@ -94,6 +95,8 @@ export default function CapCutPlayer({
 	const [isPanningVideo, setIsPanningVideo] = useState(false);
 	const [activeResizeHandle, setActiveResizeHandle] = useState(null);
 	const interactionRef = useRef(null);
+	const [activeClipIndex, setActiveClipIndex] = useState(0);
+	const imageLocalTimeRef = useRef(0);
 
 	// Drag event handlers for positioning text overlay
 	const handleTextMouseDown = (e) => {
@@ -197,8 +200,32 @@ export default function CapCutPlayer({
 
 	const isCopyrightFreeActive = previewMode === "copyright_free" && Boolean(processedVideoUrl);
 	const hasBottomSlot = Boolean(bottomMedia?.enabled && bottomMedia?.url && !isCopyrightFreeActive);
-	const activeVideoSrc = isCopyrightFreeActive ? processedVideoUrl : videoUrl;
-	const displayDuration = isCopyrightFreeActive && previewDuration > 0 ? previewDuration : duration;
+	const isMultiSequence =
+		!isCopyrightFreeActive &&
+		Array.isArray(timelineClips) &&
+		(timelineClips.length > 1 || timelineClips[0]?.type === "image");
+	const sequenceSegments = (() => {
+		if (!isMultiSequence) return [];
+		let acc = 0;
+		return timelineClips.map((c) => {
+			const d = Math.max(0.5, Number(c.duration) || 4);
+			const seg = { ...c, duration: d, startOffset: acc, endOffset: acc + d };
+			acc += d;
+			return seg;
+		});
+	})();
+	const safeClipIdx = isMultiSequence ? Math.min(activeClipIndex, Math.max(0, sequenceSegments.length - 1)) : 0;
+	const curSeqClip = isMultiSequence ? sequenceSegments[safeClipIdx] : null;
+	const currentClipIsImage = Boolean(isMultiSequence && curSeqClip?.type === "image");
+	const activeVideoSrc = isCopyrightFreeActive
+		? processedVideoUrl
+		: isMultiSequence
+		? (curSeqClip?.url || videoUrl)
+		: videoUrl;
+	const sequenceTotalDur = isMultiSequence && sequenceSegments.length > 0
+		? sequenceSegments[sequenceSegments.length - 1].endOffset
+		: duration;
+	const displayDuration = isCopyrightFreeActive && previewDuration > 0 ? previewDuration : sequenceTotalDur;
 	const isClipperMode = category === "long" || category === "sports";
 	const voiceOffsetBase = !isClipperMode && autoTrim40s ? (Number(trimStart) || 0) : 0;
 	const activeRawSpan =
@@ -296,6 +323,40 @@ export default function CapCutPlayer({
 		}
 	};
 
+	// Reset sequence index cleanly if clip list shrinks or empties
+	useEffect(() => {
+		if (!isMultiSequence) {
+			setActiveClipIndex(0);
+			imageLocalTimeRef.current = 0;
+			return;
+		}
+		if (activeClipIndex >= timelineClips.length) {
+			setActiveClipIndex(Math.max(0, timelineClips.length - 1));
+		}
+	}, [timelineClips.length, isMultiSequence]);
+
+	// Image slide clock for multi-clip image segments
+	useEffect(() => {
+		if (!isPlaying || !currentClipIsImage || !curSeqClip) return;
+		const rate = Number(videoSpeed) || 1.0;
+		const interval = setInterval(() => {
+			imageLocalTimeRef.current += 0.05 * rate;
+			const globalPos = curSeqClip.startOffset + Math.min(curSeqClip.duration, imageLocalTimeRef.current);
+			if (onTimeUpdate) onTimeUpdate(globalPos);
+			if (imageLocalTimeRef.current >= curSeqClip.duration) {
+				clearInterval(interval);
+				imageLocalTimeRef.current = 0;
+				if (safeClipIdx + 1 < sequenceSegments.length) {
+					setActiveClipIndex(safeClipIdx + 1);
+				} else {
+					setIsPlaying(false);
+					syncAudios(false);
+				}
+			}
+		}, 50);
+		return () => clearInterval(interval);
+	}, [isPlaying, currentClipIsImage, safeClipIdx, curSeqClip, videoSpeed, sequenceSegments.length]);
+
 	// Keep audio and video playback rate in lockstep when videoSpeed setting changes
 	useEffect(() => {
 		const rate = Number(videoSpeed) || 1.0;
@@ -337,6 +398,12 @@ export default function CapCutPlayer({
 	}, [previewMode, processedVideoUrl]);
 
 	const togglePlay = () => {
+		if (currentClipIsImage) {
+			const nextPlay = !isPlaying;
+			setIsPlaying(nextPlay);
+			syncAudios(nextPlay);
+			return;
+		}
 		if (!videoRef.current) return;
 		if (videoRef.current.paused) {
 			videoRef.current.play().catch(() => {});
@@ -729,9 +796,30 @@ export default function CapCutPlayer({
 						</div>
 					) : activeVideoSrc ? (
 						<>
+							{currentClipIsImage ? (
+								<img
+									src={activeVideoSrc}
+									alt={curSeqClip?.title || "Image Slide"}
+									className="relative z-10 w-full h-full object-contain"
+									style={{
+										transform: `translate(${videoPosX}%, ${videoPosY}%) scale(${(scaleRatio * (applyZoom ? 1.02 : 1)).toFixed(4)}) ${mirror ? "scaleX(-1)" : ""}`,
+										transformOrigin: "center center",
+										filter: liveFilter,
+										transition: isPanningVideo || isResizingVideo ? "none" : "transform 0.08s ease-out",
+									}}
+									onLoad={(e) => {
+										if (e.currentTarget.naturalWidth && e.currentTarget.naturalHeight) {
+											setNaturalDims({
+												w: e.currentTarget.naturalWidth,
+												h: e.currentTarget.naturalHeight,
+											});
+										}
+									}}
+								/>
+							) : (
 							<video
 								ref={videoRef}
-								key={activeVideoSrc} // force reload when switching source
+								key={`${activeVideoSrc}_${safeClipIdx}`} // force reload when switching source or clip
 								src={activeVideoSrc}
 								muted={isCopyrightFreeActive ? false : muteOriginalAudio}
 								controls={false}
@@ -750,13 +838,17 @@ export default function CapCutPlayer({
 								onPause={() => syncAudios(false)}
 								onTimeUpdate={() => {
 									if (videoRef.current && onTimeUpdate) {
-										onTimeUpdate(videoRef.current.currentTime);
+										const localT = videoRef.current.currentTime;
+										const globalT = isMultiSequence && curSeqClip ? (curSeqClip.startOffset + localT) : localT;
+										onTimeUpdate(globalT);
 									}
 									// Pause cleanly if voice reached end; NEVER stutter-seek small drift in onTimeUpdate
 									if (videoRef.current && voiceAudioRef.current && !isCopyrightFreeActive && isPlaying) {
+										const localT = videoRef.current.currentTime;
+										const globalT = isMultiSequence && curSeqClip ? (curSeqClip.startOffset + localT) : localT;
 										const vDur = voiceAudioRef.current.duration;
 										const { timeScale } = getVoiceSyncMetrics();
-										const targetAudioTime = Math.max(0, (videoRef.current.currentTime - voiceOffsetBase) * timeScale);
+										const targetAudioTime = Math.max(0, (globalT - voiceOffsetBase) * timeScale);
 										if (Number.isFinite(vDur) && vDur > 0 && targetAudioTime >= vDur - 0.08) {
 											if (!voiceAudioRef.current.paused) voiceAudioRef.current.pause();
 										} else if (!voiceAudioRef.current.ended && !voiceAudioRef.current.seeking) {
@@ -770,6 +862,7 @@ export default function CapCutPlayer({
 								onLoadedMetadata={() => {
 									if (videoRef.current) {
 										const d = videoRef.current.duration;
+										videoRef.current.playbackRate = Number(videoSpeed) || 1.0;
 										if (videoRef.current.videoWidth && videoRef.current.videoHeight) {
 											setNaturalDims({
 												w: videoRef.current.videoWidth,
@@ -778,16 +871,23 @@ export default function CapCutPlayer({
 										}
 										if (isCopyrightFreeActive) {
 											setPreviewDuration(d);
-										} else {
+										} else if (!isMultiSequence) {
 											setPreviewDuration(0);
 											if (onDurationChange) onDurationChange(d);
+										} else {
+											setPreviewDuration(0);
+											if (isPlaying) {
+												videoRef.current.play().catch(() => {});
+											}
 										}
 									}
 								}}
 								onSeeked={() => {
 									if (voiceAudioRef.current && videoRef.current && !isCopyrightFreeActive) {
 										const { timeScale } = getVoiceSyncMetrics();
-										const targetAudioTime = Math.max(0, (videoRef.current.currentTime - voiceOffsetBase) * timeScale);
+										const localT = videoRef.current.currentTime;
+										const globalT = isMultiSequence && curSeqClip ? (curSeqClip.startOffset + localT) : localT;
+										const targetAudioTime = Math.max(0, (globalT - voiceOffsetBase) * timeScale);
 										const vDur = voiceAudioRef.current.duration;
 										if (Number.isFinite(vDur) && targetAudioTime >= vDur) {
 											voiceAudioRef.current.pause();
@@ -796,15 +896,23 @@ export default function CapCutPlayer({
 										}
 									}
 									if (bgmAudioRef.current && videoRef.current && bgmAudioRef.current.duration && !isCopyrightFreeActive) {
-										bgmAudioRef.current.currentTime = videoRef.current.currentTime % bgmAudioRef.current.duration;
+										const localT = videoRef.current.currentTime;
+										const globalT = isMultiSequence && curSeqClip ? (curSeqClip.startOffset + localT) : localT;
+										bgmAudioRef.current.currentTime = globalT % bgmAudioRef.current.duration;
 									}
 								}}
 								onEnded={() => {
-									setIsPlaying(false);
-									syncAudios(false);
+									if (isMultiSequence && safeClipIdx + 1 < sequenceSegments.length) {
+										imageLocalTimeRef.current = 0;
+										setActiveClipIndex(safeClipIdx + 1);
+									} else {
+										setIsPlaying(false);
+										syncAudios(false);
+									}
 								}}
 								playsInline
 							/>
+							)}
 
 							{/* Synchronized Live Multi-Track Audio Elements (Always muted/idle when rendered video is active) */}
 							{voiceoverFileName && (
@@ -1211,12 +1319,23 @@ export default function CapCutPlayer({
 			{/* Scrubber Progress Bar with Playhead Arrow */}
 			<div
 				onClick={(e) => {
-					if (!videoRef.current || displayDuration <= 0) return;
+					if (displayDuration <= 0) return;
 					const rect = e.currentTarget.getBoundingClientRect();
 					const clickX = e.clientX - rect.left;
 					const ratio = Math.max(0, Math.min(1, clickX / rect.width));
 					const targetTime = ratio * displayDuration;
-					videoRef.current.currentTime = targetTime;
+					if (isMultiSequence && sequenceSegments.length > 0) {
+						const idx = sequenceSegments.findIndex((s) => targetTime >= s.startOffset && targetTime <= s.endOffset);
+						const chosen = idx >= 0 ? idx : sequenceSegments.length - 1;
+						const localOffset = Math.max(0, targetTime - sequenceSegments[chosen].startOffset);
+						imageLocalTimeRef.current = localOffset;
+						setActiveClipIndex(chosen);
+						if (videoRef.current && sequenceSegments[chosen].type !== "image") {
+							videoRef.current.currentTime = localOffset;
+						}
+					} else if (videoRef.current) {
+						videoRef.current.currentTime = targetTime;
+					}
 					if (onTimeUpdate) onTimeUpdate(targetTime);
 				}}
 				className="h-2 bg-[#202228] relative cursor-pointer group hover:h-2.5 transition-all"

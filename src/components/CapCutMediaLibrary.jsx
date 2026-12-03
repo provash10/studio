@@ -52,6 +52,14 @@ export default function CapCutMediaLibrary({
 	onLoadSample,
 	onDeleteVideo,
 	onDeleteRendered,
+	mediaItems = [],
+	timelineClips = [],
+	onAddClipToTimeline,
+	onRemoveTimelineClip,
+	onMoveTimelineClip,
+	onUpdateTimelineClipDuration,
+	onDeleteMediaItem,
+	onUseAsBottomMedia,
 	uploadedVideo,
 	videoTitle,
 	duration,
@@ -439,14 +447,15 @@ export default function CapCutMediaLibrary({
 												<span>{isUploading ? "Uploading..." : "Import"}</span>
 												<input
 													type="file"
-													accept="video/*"
+													multiple
+													accept="video/*,image/*"
 													disabled={isUploading}
 													className="hidden"
 													onClick={(e) => { e.target.value = null; }}
 													onChange={(e) => {
-														const f = e.target.files?.[0];
-														if (f && onFileUpload) {
-															onFileUpload(f);
+														const files = e.target.files;
+														if (files && files.length > 0 && onFileUpload) {
+															onFileUpload(files);
 															e.target.value = "";
 														}
 													}}
@@ -589,92 +598,98 @@ export default function CapCutMediaLibrary({
 									)}
 
 									<div className="flex-1 overflow-y-auto grid grid-cols-2 gap-2 pr-1 pt-2 content-start">
-										{uploadedVideo ? (
+										{mediaItems.length > 0 ? (
 											<>
-												{/* 1. Uploaded / Active Video Card with Direct Delete & Replace */}
-												<div className="relative rounded-md overflow-hidden bg-[#1c1d22] border border-[#00e5ff]/60 aspect-[4/3] flex flex-col justify-between p-1.5 group shadow-md transition-all hover:border-[#00e5ff]">
-													<div className="flex items-center justify-between z-10">
-														<span className="bg-[#00e5ff] text-black text-[9px] font-bold px-1.5 py-0.2 rounded">
-															Added
-														</span>
-														<div className="flex items-center gap-1">
-															<span className="text-[9px] text-slate-300 font-mono bg-black/70 px-1 rounded">
-																00:{Math.floor(duration || 36).toString().padStart(2, "0")}
+												{mediaItems.map((item) => (
+													<div
+														key={item.id}
+														className="relative rounded-md overflow-hidden bg-[#1c1d22] border border-[#00e5ff]/55 aspect-[4/3] flex flex-col justify-between p-1.5 group shadow-md transition-all hover:border-[#00e5ff]"
+													>
+														<div className="flex items-center justify-between z-10">
+															<span className={`text-[8.5px] font-bold px-1.5 py-0.2 rounded ${
+																item.type === "image" ? "bg-amber-400 text-black" : "bg-[#00e5ff] text-black"
+															}`}>
+																{item.type === "image" ? "IMG" : "VID"}
 															</span>
+															<div className="flex items-center gap-1">
+																<span className="text-[8.5px] text-slate-200 font-mono bg-black/75 px-1 rounded">
+																	{Math.round(Number(item.duration) || 4)}s
+																</span>
+																<button
+																	type="button"
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		if (onDeleteMediaItem) onDeleteMediaItem(item.id);
+																	}}
+																	className="p-1 bg-red-600/85 hover:bg-red-500 text-white rounded transition-colors shadow-sm cursor-pointer z-20"
+																	title="মিডিয়া বিন থেকে মুছুন"
+																>
+																	<Trash2 className="w-2.5 h-2.5" />
+																</button>
+															</div>
+														</div>
+
+														<div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#1a2930] to-[#12161a]">
+															{item.type === "image" ? (
+																<img src={item.url} alt={item.title} className="w-full h-full object-cover opacity-85" />
+															) : (
+																<Film className="w-7 h-7 text-[#00e5ff]" />
+															)}
+														</div>
+
+														{/* Hover Actions: + Add Clip to Short | Use as Bottom 20% | Delete */}
+														<div className="absolute inset-0 bg-black/80 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 z-10 p-1.5">
 															<button
 																type="button"
 																onClick={(e) => {
 																	e.stopPropagation();
-																	if (onDeleteVideo) onDeleteVideo();
+																	if (onAddClipToTimeline) onAddClipToTimeline(item);
 																}}
-																className="p-1 bg-red-600/85 hover:bg-red-500 text-white rounded transition-colors shadow-sm cursor-pointer z-20"
-																title="ভিডিওটি ডিলিট করুন (Delete / Remove Video)"
+																className="w-full py-1 px-1 bg-[#00e5ff] hover:bg-[#33ebff] text-black text-[9px] font-extrabold rounded flex items-center justify-center gap-1 cursor-pointer shadow"
 															>
-																<Trash2 className="w-2.5 h-2.5" />
+																<Plus className="w-2.5 h-2.5" />
+																<span>Add to Short</span>
 															</button>
+															{onUseAsBottomMedia && (
+																<button
+																	type="button"
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		onUseAsBottomMedia(item);
+																	}}
+																	className="w-full py-0.5 px-1 bg-[#1e2636] hover:bg-[#2a364d] text-[#00e5ff] border border-[#00e5ff]/40 text-[8.5px] font-bold rounded flex items-center justify-center gap-1 cursor-pointer"
+																>
+																	<span>⬇ Bottom 20%</span>
+																</button>
+															)}
+														</div>
+
+														<div className="z-10 bg-black/85 px-1.5 py-0.5 rounded text-[9px] text-slate-200 truncate font-mono">
+															{item.title || item.filename}
 														</div>
 													</div>
+												))}
 
-													<div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#1a2930] to-[#12161a]">
-														<Film className="w-8 h-8 text-[#00e5ff]" />
-													</div>
-
-													{/* Hover Action Overlay for Quick Replace or Delete */}
-													<div className="absolute inset-0 bg-black/75 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 z-10 p-2">
-														<label className="w-full py-1 px-1.5 bg-[#00e5ff] hover:bg-[#33ebff] text-black text-[9.5px] font-bold rounded flex items-center justify-center gap-1 cursor-pointer transition-all shadow">
-															<Upload className="w-3 h-3" />
-															<span>Replace Video</span>
-															<input
-																type="file"
-																accept="video/*"
-																onClick={(e) => { e.target.value = null; }}
-																onChange={(e) => {
-																	const f = e.target.files?.[0];
-																	if (f && onFileUpload) {
-																		onFileUpload(f);
-																		e.target.value = "";
-																	}
-																}}
-																className="hidden"
-															/>
-														</label>
-														<button
-															type="button"
-															onClick={(e) => {
-																e.stopPropagation();
-																if (onDeleteVideo) onDeleteVideo();
-															}}
-															className="w-full py-1 px-1.5 bg-red-600/90 hover:bg-red-600 text-white text-[9.5px] font-bold rounded flex items-center justify-center gap-1 cursor-pointer transition-all shadow"
-														>
-															<Trash2 className="w-3 h-3" />
-															<span>Delete Video</span>
-														</button>
-													</div>
-
-													<div className="z-10 bg-black/85 px-1.5 py-0.5 rounded text-[9.5px] text-slate-200 truncate font-mono">
-														{videoTitle || "Uploaded Video"}
-													</div>
-												</div>
-
-												{/* 2. Direct Upload Another Video Tile (Always visible for easy 1-click new upload) */}
+												{/* Direct Upload Another Video or Image Tile */}
 												<label className="relative rounded-md overflow-hidden border-2 border-dashed border-[#2f323c] hover:border-[#00e5ff]/60 aspect-[4/3] flex flex-col items-center justify-center p-2 text-center bg-[#17181c]/70 hover:bg-[#1c1d22] transition-all cursor-pointer group shadow-sm">
 													<div className="w-7 h-7 rounded-full bg-[#1e2026] group-hover:bg-[#00e5ff] text-slate-400 group-hover:text-black flex items-center justify-center transition-all mb-1">
 														<Plus className="w-4 h-4 stroke-[2.5]" />
 													</div>
 													<span className="text-[10px] font-bold text-slate-300 group-hover:text-[#00e5ff] transition-colors leading-tight">
-														New Video
+														Add Media
 													</span>
-													<span className="text-[8.5px] text-slate-500 mt-0.5">
-														নতুন ভিডিও আপলোড
+													<span className="text-[8px] text-slate-500 mt-0.5">
+														আরও ভিডিও / ছবি নিন
 													</span>
 													<input
 														type="file"
-														accept="video/*"
+														multiple
+														accept="video/*,image/*"
 														onClick={(e) => { e.target.value = null; }}
 														onChange={(e) => {
-															const f = e.target.files?.[0];
-															if (f && onFileUpload) {
-																onFileUpload(f);
+															const files = e.target.files;
+															if (files && files.length > 0 && onFileUpload) {
+																onFileUpload(files);
 																e.target.value = "";
 															}
 														}}
@@ -685,31 +700,32 @@ export default function CapCutMediaLibrary({
 										) : isUploading ? (
 											<div className="col-span-2 border-2 border-dashed border-[#00e5ff]/60 rounded-lg p-6 flex flex-col items-center justify-center gap-2.5 text-center bg-[#171d24] shadow-inner">
 												<Loader2 className="w-8 h-8 text-[#00e5ff] animate-spin" />
-												<span className="text-[#00e5ff] font-bold text-xs">ভিডিও আপলোড হচ্ছে...</span>
-												<span className="text-[10px] text-slate-400">মেটাডেটা এক্সট্র্যাক্ট হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন</span>
+												<span className="text-[#00e5ff] font-bold text-xs">মিডিয়া আপলোড হচ্ছে...</span>
+												<span className="text-[10px] text-slate-400">অনুগ্রহ করে অপেক্ষা করুন</span>
 											</div>
 										) : (
-											/* Large Full Dropzone when no video is loaded */
+											/* Large Full Dropzone when no media is loaded */
 											<label
 												onDragOver={(e) => e.preventDefault()}
 												onDrop={(e) => {
 													e.preventDefault();
-													const f = e.dataTransfer?.files?.[0];
-													if (f && onFileUpload) onFileUpload(f);
+													const files = e.dataTransfer?.files;
+													if (files && files.length > 0 && onFileUpload) onFileUpload(files);
 												}}
 												className="col-span-2 cursor-pointer border-2 border-dashed border-[#2f323c] hover:border-[#00e5ff]/60 rounded-lg p-5 flex flex-col items-center justify-center gap-2 text-center bg-[#17181c] hover:bg-[#1a1c22] transition-colors"
 											>
 												<Film className="w-8 h-8 text-slate-500" />
-												<span className="text-slate-200 font-bold text-xs">ভিডিও আপলোড করতে এখানে ক্লিক করুন</span>
-												<span className="text-[10px] text-slate-500">MP4, MOV, WebM ফাইল সাপোর্ট করে</span>
+												<span className="text-slate-200 font-bold text-xs">ভিডিও বা ছবি আপলোড করুন</span>
+												<span className="text-[10px] text-slate-500">MP4, MOV, WebM ও JPG, PNG একসাথে বা একে একে নিন</span>
 												<input
 													type="file"
-													accept="video/*"
+													multiple
+													accept="video/*,image/*"
 													onClick={(e) => { e.target.value = null; }}
 													onChange={(e) => {
-														const f = e.target.files?.[0];
-														if (f && onFileUpload) {
-															onFileUpload(f);
+														const files = e.target.files;
+														if (files && files.length > 0 && onFileUpload) {
+															onFileUpload(files);
 															e.target.value = "";
 														}
 													}}
@@ -750,6 +766,88 @@ export default function CapCutMediaLibrary({
 											</div>
 										)}
 									</div>
+
+									{/* Multi-Clip Active Short Sequence Strip */}
+									{timelineClips.length > 0 && (
+										<div className="mt-2 pt-2 border-t border-[#212328] shrink-0 flex flex-col gap-1.5">
+											<div className="flex items-center justify-between text-[10px]">
+												<span className="font-bold text-[#00e5ff] flex items-center gap-1">
+													<Layers className="w-3 h-3" />
+													<span>Short-এ যুক্ত ক্লিপ ({timelineClips.length}টি)</span>
+												</span>
+												<span className="font-mono text-slate-300">
+													মোট {timelineClips.reduce((s, c) => s + (Number(c.duration) || 4), 0).toFixed(1)}s
+												</span>
+											</div>
+											<div className="max-h-28 overflow-y-auto flex flex-col gap-1 pr-0.5">
+												{timelineClips.map((tc, cIdx) => (
+													<div
+														key={tc.clipId || cIdx}
+														className="flex items-center justify-between gap-1.5 bg-[#191c24] border border-[#282d3b] rounded px-1.5 py-1 text-[9.5px]"
+													>
+														<div className="flex items-center gap-1 min-w-0 flex-1">
+															<span className="font-mono font-bold text-[#00e5ff] shrink-0">#{cIdx + 1}</span>
+															<span className={`px-1 rounded text-[8px] font-bold shrink-0 ${
+																tc.type === "image" ? "bg-amber-400/20 text-amber-300" : "bg-[#00e5ff]/20 text-[#00e5ff]"
+															}`}>
+																{tc.type === "image" ? "IMG" : "VID"}
+															</span>
+															<span className="truncate text-slate-200">{tc.title}</span>
+														</div>
+														<div className="flex items-center gap-1 shrink-0">
+															{tc.type === "image" ? (
+																<div className="flex items-center gap-0.5 bg-[#101319] px-1 rounded border border-[#2a3040]">
+																	<input
+																		type="number"
+																		min={1}
+																		max={30}
+																		step={0.5}
+																		value={tc.duration || 4}
+																		onChange={(e) =>
+																			onUpdateTimelineClipDuration &&
+																			onUpdateTimelineClipDuration(tc.clipId, e.target.value)
+																		}
+																		className="w-8 bg-transparent text-amber-300 font-mono text-[9px] text-right focus:outline-none"
+																	/>
+																	<span className="text-[8.5px] text-slate-400">s</span>
+																</div>
+															) : (
+																<span className="text-[9px] font-mono text-slate-400">
+																	{Number(tc.duration || 0).toFixed(1)}s
+																</span>
+															)}
+															<button
+																type="button"
+																disabled={cIdx === 0}
+																onClick={() => onMoveTimelineClip && onMoveTimelineClip(tc.clipId, -1)}
+																className="px-1 rounded bg-[#222634] hover:bg-[#30364a] text-slate-300 disabled:opacity-30 cursor-pointer"
+																title="আগে আনুন"
+															>
+																▲
+															</button>
+															<button
+																type="button"
+																disabled={cIdx === timelineClips.length - 1}
+																onClick={() => onMoveTimelineClip && onMoveTimelineClip(tc.clipId, 1)}
+																className="px-1 rounded bg-[#222634] hover:bg-[#30364a] text-slate-300 disabled:opacity-30 cursor-pointer"
+																title="পরে নিন"
+															>
+																▼
+															</button>
+															<button
+																type="button"
+																onClick={() => onRemoveTimelineClip && onRemoveTimelineClip(tc.clipId)}
+																className="px-1 rounded bg-[#2c151a] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer"
+																title="সিকোয়েন্স থেকে সরান"
+															>
+																✕
+															</button>
+														</div>
+													</div>
+												))}
+											</div>
+										</div>
+									)}
 
 								</div>
 							</div>

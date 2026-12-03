@@ -6,8 +6,12 @@ import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
 import CapCutInspector from "@/components/CapCutInspector";
 import { CheckCircle2, Download, X, FolderOpen } from "lucide-react";
+import { uploadMultipleAssets, uploadSingleAsset, sumTimelineDuration } from "@/lib/mediaUtils";
 
 export default function CapCutStudioApp({ category = "main" }) {
+	// Multi-Media Bin & Multi-Clip Sequence (Unlimited Videos + Images)
+	const [mediaItems, setMediaItems] = useState([]);
+	const [timelineClips, setTimelineClips] = useState([]);
 	// Project State
 	const [videoFilename, setVideoFilename] = useState(null);
 	const [videoUrl, setVideoUrl] = useState(null);
@@ -16,6 +20,85 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [currentTime, setCurrentTime] = useState(0);
 	const [seekTime, setSeekTime] = useState(null);
 	const [isUploading, setIsUploading] = useState(false);
+
+	const syncPrimaryFromClips = (clips) => {
+		if (!clips || clips.length === 0) {
+			setVideoFilename(null);
+			setVideoUrl(null);
+			setVideoTitle("");
+			setDuration(0);
+			return;
+		}
+		const first = clips[0];
+		setVideoFilename(first.filename);
+		setVideoUrl(first.url);
+		setVideoTitle(clips.length > 1 ? `${first.title} (+${clips.length - 1})` : first.title);
+		setDuration(Number(sumTimelineDuration(clips).toFixed(2)));
+	};
+
+	const handleAddClipToTimeline = (mediaItem) => {
+		if (!mediaItem) return;
+		const newClip = {
+			...mediaItem,
+			clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+			mediaId: mediaItem.id,
+		};
+		const nextClips = [...timelineClips, newClip];
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+		setProcessedVideoUrl(null);
+		setPreviewMode("raw");
+	};
+
+	const handleRemoveTimelineClip = (clipId) => {
+		const nextClips = timelineClips.filter((c) => c.clipId !== clipId);
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+		setCurrentTime(0);
+		setSeekTime(null);
+	};
+
+	const handleMoveTimelineClip = (clipId, delta) => {
+		const idx = timelineClips.findIndex((c) => c.clipId === clipId);
+		const target = idx + delta;
+		if (idx < 0 || target < 0 || target >= timelineClips.length) return;
+		const copy = [...timelineClips];
+		const [moved] = copy.splice(idx, 1);
+		copy.splice(target, 0, moved);
+		setTimelineClips(copy);
+		syncPrimaryFromClips(copy);
+	};
+
+	const handleUpdateTimelineClipDuration = (clipId, newDur) => {
+		const clamped = Math.max(0.5, Math.min(60, Number(newDur) || 4));
+		const nextClips = timelineClips.map((c) => (c.clipId === clipId ? { ...c, duration: clamped } : c));
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+	};
+
+	const handleDeleteMediaItem = async (mediaId) => {
+		const victim = mediaItems.find((m) => m.id === mediaId);
+		const nextMedia = mediaItems.filter((m) => m.id !== mediaId);
+		const nextClips = timelineClips.filter((c) => c.mediaId !== mediaId && c.id !== mediaId);
+		setMediaItems(nextMedia);
+		setTimelineClips(nextClips);
+		syncPrimaryFromClips(nextClips);
+		if (victim?.filename && !victim.filename.startsWith("sample_")) {
+			fetch(`/api/upload?filename=${encodeURIComponent(victim.filename)}`, { method: "DELETE" }).catch(() => {});
+		}
+	};
+
+	const handleUseAsBottomMedia = (mediaItem) => {
+		if (!mediaItem) return;
+		setBottomMedia((prev) => ({
+			...(prev || {}),
+			enabled: true,
+			filename: mediaItem.filename,
+			url: mediaItem.url,
+			type: mediaItem.type,
+			title: mediaItem.title,
+		}));
+	};
 
 	// Video Format Type & Aspect Ratio
 	const [videoType, setVideoType] = useState(category === "long" ? "long" : "shorts"); // 'shorts' or 'long'
@@ -62,23 +145,15 @@ export default function CapCutStudioApp({ category = "main" }) {
 		if (!file) return;
 		setIsUploadingBottomMedia(true);
 		try {
-			const formData = new FormData();
-			formData.append("file", file);
-			const res = await fetch("/api/upload", { method: "POST", body: formData });
-			const data = await res.json();
-			if (data.success) {
-				const isVideoFile = file.type?.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)$/i.test(file.name);
-				setBottomMedia((prev) => ({
-					...(prev || {}),
-					enabled: true,
-					filename: data.filename,
-					url: data.url,
-					type: isVideoFile ? "video" : "image",
-					title: file.name,
-				}));
-			} else {
-				alert(data.error || "Bottom media upload failed");
-			}
+			const uploaded = await uploadSingleAsset(file);
+			setBottomMedia((prev) => ({
+				...(prev || {}),
+				enabled: true,
+				filename: uploaded.filename,
+				url: uploaded.url,
+				type: uploaded.type,
+				title: uploaded.title,
+			}));
 		} catch (err) {
 			alert(err.message || "Bottom media upload failed");
 		} finally {
@@ -734,41 +809,45 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}, 6000);
 	};
 
-	// Upload Video Handler
-	const handleFileUpload = async (file) => {
-		if (!file) return;
+	// Upload Multiple Videos / Images into Unlimited Media Bin + Append to Timeline Sequence
+	const handleFileUpload = async (fileOrFiles) => {
+		if (!fileOrFiles) return;
+		const files = fileOrFiles instanceof File ? [fileOrFiles] : Array.from(fileOrFiles);
+		if (files.length === 0) return;
+
 		setIsUploading(true);
 		setErrorMessage("");
 		setExportResult(null);
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setVoiceoverFileName(null);
-		setVideoScale(category === "magic" ? 100 : 94);
-		setVideoPosition({ x: 0, y: 0 });
 		setPreviewMode("raw");
 		setCurrentTime(0);
 		setSeekTime(null);
 
-		const formData = new FormData();
-		formData.append("file", file);
-
 		try {
-			const res = await fetch("/api/upload", {
-				method: "POST",
-				body: formData,
-			});
-			const data = await res.json();
-			if (data.success) {
-				setVideoFilename(data.filename);
-				setVideoUrl(data.url);
-				setVideoTitle(file.name);
-				const videoDur = data.metadata?.duration || 30;
-				setDuration(videoDur);
+			const uploaded = await uploadMultipleAssets(files);
+			if (uploaded.length === 0) return;
 
-				if (file.name.includes("1122")) {
+			const isFirstClip = timelineClips.length === 0;
+			const newClips = uploaded.map((item) => ({
+				...item,
+				clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+				mediaId: item.id,
+			}));
+			const mergedClips = [...timelineClips, ...newClips];
+			setMediaItems((prev) => [...prev, ...uploaded]);
+			setTimelineClips(mergedClips);
+			syncPrimaryFromClips(mergedClips);
+
+			if (isFirstClip) {
+				setVideoScale(category === "magic" ? 100 : 94);
+				setVideoPosition({ x: 0, y: 0 });
+				const first = uploaded[0];
+				if (first.type === "video" && first.title.includes("1122")) {
 					setAutoTrim40s(true);
 					setTrimStart(8.5);
-					setTrimEnd(videoDur || 45.58);
+					setTrimEnd(first.duration || 45.58);
 					setCliffhangerHook({
 						enabled: true,
 						start: 40.5,
@@ -778,26 +857,23 @@ export default function CapCutStudioApp({ category = "main" }) {
 				} else {
 					setAutoTrim40s(false);
 					setTrimStart(0);
-					setTrimEnd(videoDur);
+					setTrimEnd(sumTimelineDuration(mergedClips));
 					setCliffhangerHook({
 						enabled: false,
 						start: 0,
-						end: Math.min(3, videoDur),
+						end: Math.min(3, first.duration || 3),
 						text: "WAIT FOR IT... 🔥",
 					});
 				}
 
-				// Auto-detect highlight clips in Auto Clipper ('long') category; keep Caption OFF until user turns it ON
-				if (category === "long") {
+				if (category === "long" && first.type === "video") {
 					setHighlightClips([]);
 					setHighlightDetectSource("");
 					setDetectedCharacters([]);
-					handleDetectHighlights(data.filename, aspectRatio === "9:16" ? "short" : "long", file.name);
+					handleDetectHighlights(first.filename, aspectRatio === "9:16" ? "short" : "long", first.title);
 				} else if (category !== "magic" && autoCaption.enabled && autoCaption.mode !== "manual") {
-					handleGenerateAutoCaptions(data.filename, videoDur);
+					handleGenerateAutoCaptions(first.filename, first.duration);
 				}
-			} else {
-				setErrorMessage(data.error || "Upload failed");
 			}
 		} catch (err) {
 			setErrorMessage(err.message);
@@ -806,15 +882,18 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 	};
 
-	// Delete / Clear Video Handler
+	// Delete / Clear All Videos & Media Bin Handler
 	const handleDeleteVideo = async () => {
-		if (videoFilename && !videoFilename.startsWith("sample_")) {
-			try {
-				await fetch(`/api/upload?filename=${encodeURIComponent(videoFilename)}`, { method: "DELETE" });
-			} catch (e) {
-				console.warn("Delete video error:", e);
+		for (const item of mediaItems) {
+			if (item.filename && !item.filename.startsWith("sample_")) {
+				fetch(`/api/upload?filename=${encodeURIComponent(item.filename)}`, { method: "DELETE" }).catch(() => {});
 			}
 		}
+		if (mediaItems.length === 0 && videoFilename && !videoFilename.startsWith("sample_")) {
+			fetch(`/api/upload?filename=${encodeURIComponent(videoFilename)}`, { method: "DELETE" }).catch(() => {});
+		}
+		setMediaItems([]);
+		setTimelineClips([]);
 		setVideoFilename(null);
 		setVideoUrl(null);
 		setVideoTitle("");
@@ -852,10 +931,19 @@ export default function CapCutStudioApp({ category = "main" }) {
 
 	// Quick Load Sample Video
 	const handleLoadSample = () => {
-		setVideoFilename("sample_crash.mp4");
-		setVideoUrl("/uploads/sample_crash.mp4");
-		setVideoTitle("Rustic wooden... (Sample)");
-		setDuration(36.22);
+		const sampleItem = {
+			id: `sample_${Date.now()}`,
+			filename: "sample_crash.mp4",
+			url: "/uploads/sample_crash.mp4",
+			title: "Rustic wooden... (Sample)",
+			type: "video",
+			duration: 36.22,
+			hasAudio: true,
+		};
+		const clipItem = { ...sampleItem, clipId: `clip_sample_${Date.now()}`, mediaId: sampleItem.id };
+		setMediaItems((prev) => [sampleItem, ...prev.filter((m) => m.filename !== "sample_crash.mp4")]);
+		setTimelineClips([clipItem]);
+		syncPrimaryFromClips([clipItem]);
 		setExportResult(null);
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
@@ -1528,6 +1616,15 @@ export default function CapCutStudioApp({ category = "main" }) {
 					},
 					cliffhangerHook,
 					highlightClips: activeHighlights,
+					timelineClips:
+						timelineClips.length > 1 || timelineClips[0]?.type === "image"
+							? timelineClips.map((c) => ({
+								filename: c.filename,
+								type: c.type,
+								duration: c.duration,
+								hasAudio: c.hasAudio,
+							}))
+							: [],
 					autoCaption: isMagic ? { enabled: false, segments: [] } : captionPayload,
 					mirror: isMagic ? false : mirror,
 					blackBgLayer: isMagic ? false : blackBgLayer,
@@ -1695,6 +1792,14 @@ export default function CapCutStudioApp({ category = "main" }) {
 						onLoadSample={handleLoadSample}
 						onDeleteVideo={handleDeleteVideo}
 						onDeleteRendered={handleDeleteRendered}
+						mediaItems={mediaItems}
+						timelineClips={timelineClips}
+						onAddClipToTimeline={handleAddClipToTimeline}
+						onRemoveTimelineClip={handleRemoveTimelineClip}
+						onMoveTimelineClip={handleMoveTimelineClip}
+						onUpdateTimelineClipDuration={handleUpdateTimelineClipDuration}
+						onDeleteMediaItem={handleDeleteMediaItem}
+						onUseAsBottomMedia={handleUseAsBottomMedia}
 						uploadedVideo={videoUrl}
 						videoTitle={videoTitle}
 						duration={duration}
@@ -1839,6 +1944,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						onExport={handleExport}
 						category={category}
 						bottomMedia={bottomMedia}
+						timelineClips={timelineClips}
 					/>
 				</div>
 

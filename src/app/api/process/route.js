@@ -17,6 +17,7 @@ export async function POST(request) {
 			trim = { enabled: false, start: 0, end: 0 },
 			cliffhangerHook = { enabled: false, start: 40.5, end: 43.0, text: "WAIT FOR IT... 🔥" },
 			highlightClips = [],
+			timelineClips = [],
 			// Anti-copyright visual techniques
 			mirror = true,
 			blackBgLayer = true, // The Arman Raj red-mark technique: solid black layer underneath + centered overlay
@@ -180,6 +181,44 @@ export async function POST(request) {
 			tH = 720;
 		}
 
+		// Pre-resolve Bottom 20% Media Slot & Multi-Clip Sequence (Videos + Images)
+		const outFps = Number(fps) === 60 ? 60 : 30;
+		let botResolvedPath = null;
+		let botResolvedIsVideo = false;
+		let bottomHasAudio = false;
+		if (bottomMedia && bottomMedia.enabled && bottomMedia.filename) {
+			const botName = path.basename(bottomMedia.filename);
+			const botCand = path.join(uploadDir, botName);
+			if (fsSync.existsSync(botCand)) {
+				botResolvedPath = botCand;
+				botResolvedIsVideo = bottomMedia.type === "video" || /\.(mp4|mov|webm|mkv|avi)$/i.test(botName);
+				if (botResolvedIsVideo) {
+					const botMeta = await probeVideo(botCand);
+					bottomHasAudio = Boolean(botMeta?.hasAudio && bottomMedia.mute === false);
+				}
+			}
+		}
+		const stageH = botResolvedPath ? 2 * Math.round((tH * 0.80) / 2) : tH;
+		const bottomSlotH = tH - stageH;
+
+		const resolvedTimelineEntries = [];
+		if (validHighlights.length === 0 && Array.isArray(timelineClips) && timelineClips.length > 0) {
+			for (const tc of timelineClips) {
+				if (!tc?.filename) continue;
+				const tcPath = path.join(uploadDir, path.basename(tc.filename));
+				if (!fsSync.existsSync(tcPath)) continue;
+				const isImg = tc.type === "image" || /\.(png|jpe?g|webp|gif|bmp)$/i.test(tcPath);
+				if (isImg) {
+					const dur = Math.max(0.5, Math.min(60, Number(tc.duration) || 4.0));
+					resolvedTimelineEntries.push({ path: tcPath, type: "image", duration: dur, hasAudio: false });
+				} else {
+					const m = await probeVideo(tcPath);
+					const dur = Math.max(0.2, Number(m?.duration) || Number(tc.duration) || 5.0);
+					resolvedTimelineEntries.push({ path: tcPath, type: "video", duration: dur, hasAudio: Boolean(m?.hasAudio) });
+				}
+			}
+		}
+
 		const ffmpegArgs = [];
 		let currentInputIndex = 0;
 		const isHookActive = Boolean(cliffhangerHook && cliffhangerHook.enabled);
@@ -188,7 +227,7 @@ export async function POST(request) {
 		let videoInputIdx = 0;
 		const highlightInputIndices = [];
 
-		// Input Handling: Multi-Clip Highlight Stitching OR Hook + Main OR Single Trim
+		// Input Handling: Multi-Clip Highlight Stitching OR Mixed Video+Image Timeline Sequence OR Hook + Main OR Single Trim
 		if (validHighlights.length > 0) {
 			if (isHookActive) {
 				const hookStart = Math.max(0, Number(cliffhangerHook.start) || 40.5);
@@ -201,6 +240,16 @@ export async function POST(request) {
 				highlightInputIndices.push(currentInputIndex++);
 			}
 			videoInputIdx = highlightInputIndices[0];
+		} else if (resolvedTimelineEntries.length > 0) {
+			for (const entry of resolvedTimelineEntries) {
+				if (entry.type === "image") {
+					ffmpegArgs.push("-loop", "1", "-framerate", String(outFps), "-t", entry.duration.toFixed(3), "-i", entry.path);
+				} else {
+					ffmpegArgs.push("-i", entry.path);
+				}
+				entry.inputIdx = currentInputIndex++;
+			}
+			videoInputIdx = resolvedTimelineEntries[0].inputIdx;
 		} else if (isHookActive) {
 			const hookStart = Math.max(0, Number(cliffhangerHook.start) || 40.5);
 			const hookEnd = Math.max(hookStart + 0.5, Number(cliffhangerHook.end) || 43.0);
@@ -225,6 +274,9 @@ export async function POST(request) {
 			ffmpegArgs.push("-i", inputVideoPath);
 			videoInputIdx = currentInputIndex++;
 		}
+		const anyOrigAudio = resolvedTimelineEntries.length > 0
+			? resolvedTimelineEntries.some((e) => e.hasAudio)
+			: Boolean(metadata.hasAudio);
 
 		// Input 1 (Optional): BGM Track (looped)
 		let bgmInputIdx = -1;
@@ -313,22 +365,13 @@ export async function POST(request) {
 
 		// Input (Optional): Bottom 20% Media Slot (80% Main + 20% Video/Image Split)
 		let bottomInputIdx = -1;
-		let bottomHasAudio = false;
-		if (bottomMedia && bottomMedia.enabled && bottomMedia.filename) {
-			const botName = path.basename(bottomMedia.filename);
-			const botPath = path.join(uploadDir, botName);
-			if (fsSync.existsSync(botPath)) {
-				const isBotVideo =
-					bottomMedia.type === "video" || /\.(mp4|mov|webm|mkv|avi)$/i.test(botName);
-				if (isBotVideo) {
-					const botMeta = await probeVideo(botPath);
-					bottomHasAudio = Boolean(botMeta?.hasAudio && bottomMedia.mute === false);
-					ffmpegArgs.push("-stream_loop", "-1", "-i", botPath);
-				} else {
-					ffmpegArgs.push("-loop", "1", "-framerate", Number(fps) === 60 ? "60" : "30", "-i", botPath);
-				}
-				bottomInputIdx = currentInputIndex++;
+		if (botResolvedPath) {
+			if (botResolvedIsVideo) {
+				ffmpegArgs.push("-stream_loop", "-1", "-i", botResolvedPath);
+			} else {
+				ffmpegArgs.push("-loop", "1", "-framerate", String(outFps), "-i", botResolvedPath);
 			}
+			bottomInputIdx = currentInputIndex++;
 		}
 
 		// Input (Optional): Magic Outro Clip
@@ -366,7 +409,7 @@ export async function POST(request) {
 		let baseV = `[${videoInputIdx}:v]`;
 		let baseA = `[${videoInputIdx}:a]`;
 
-		// 0. Multi-Clip Highlight Stitching & Optional Cliffhanger Hook
+		// 0. Multi-Clip Highlight Stitching OR Mixed Video+Image Timeline Concat OR Optional Cliffhanger Hook
 		if (highlightInputIndices.length > 0) {
 			const vLabels = [];
 			const aLabels = [];
@@ -381,7 +424,7 @@ export async function POST(request) {
 				const hookFontSize = Math.max(24, Math.round(tH * 0.048));
 				filters.push(`[${hookInputIdx}:v]setpts=PTS-STARTPTS,drawtext=text='${safeHookText}':fontcolor=yellow:fontsize=${hookFontSize}:box=1:boxcolor=black@0.85:boxborderw=12:x='(w-text_w)/2':y='(h-text_h)*0.15'[vhook]`);
 				vLabels.push("[vhook]");
-				if (metadata.hasAudio && !muteOriginalAudio) {
+				if (anyOrigAudio && !muteOriginalAudio) {
 					filters.push(`[${hookInputIdx}:a]asetpts=PTS-STARTPTS[ahook]`);
 					aLabels.push("[ahook]");
 				}
@@ -390,7 +433,7 @@ export async function POST(request) {
 			highlightInputIndices.forEach((inIdx, k) => {
 				filters.push(`[${inIdx}:v]setpts=PTS-STARTPTS[hv${k}]`);
 				vLabels.push(`[hv${k}]`);
-				if (metadata.hasAudio && !muteOriginalAudio) {
+				if (anyOrigAudio && !muteOriginalAudio) {
 					filters.push(`[${inIdx}:a]asetpts=PTS-STARTPTS[ha${k}]`);
 					aLabels.push(`[ha${k}]`);
 				}
@@ -403,12 +446,49 @@ export async function POST(request) {
 				baseV = vLabels[0];
 			}
 
-			if (metadata.hasAudio && !muteOriginalAudio) {
+			if (anyOrigAudio && !muteOriginalAudio) {
 				if (aLabels.length > 1) {
 					filters.push(`${aLabels.join("")}concat=n=${aLabels.length}:v=0:a=1[ahconcat]`);
 					baseA = "[ahconcat]";
 				} else {
 					baseA = aLabels[0];
+				}
+			}
+		} else if (resolvedTimelineEntries.length > 0) {
+			const tlVLabels = [];
+			const tlALabels = [];
+			resolvedTimelineEntries.forEach((entry, k) => {
+				filters.push(
+					`[${entry.inputIdx}:v]scale=${tW}:${stageH}:force_original_aspect_ratio=decrease,pad=${tW}:${stageH}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${outFps},setsar=1,format=yuv420p,setpts=PTS-STARTPTS[tlv${k}]`,
+				);
+				tlVLabels.push(`[tlv${k}]`);
+				if (anyOrigAudio && !muteOriginalAudio) {
+					if (entry.hasAudio) {
+						filters.push(
+							`[${entry.inputIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=whole_dur=${entry.duration.toFixed(3)},atrim=0:${entry.duration.toFixed(3)},asetpts=PTS-STARTPTS[tla${k}]`,
+						);
+					} else {
+						filters.push(
+							`aevalsrc=0:d=${entry.duration.toFixed(3)}:s=44100:c=stereo,asetpts=PTS-STARTPTS[tla${k}]`,
+						);
+					}
+					tlALabels.push(`[tla${k}]`);
+				}
+			});
+
+			if (tlVLabels.length > 1) {
+				filters.push(`${tlVLabels.join("")}concat=n=${tlVLabels.length}:v=1:a=0[tlconcat]`);
+				baseV = "[tlconcat]";
+			} else {
+				baseV = tlVLabels[0];
+			}
+
+			if (anyOrigAudio && !muteOriginalAudio && tlALabels.length > 0) {
+				if (tlALabels.length > 1) {
+					filters.push(`${tlALabels.join("")}concat=n=${tlALabels.length}:v=0:a=1[tlaconcat]`);
+					baseA = "[tlaconcat]";
+				} else {
+					baseA = tlALabels[0];
 				}
 			}
 		} else if (isHookActive) {
@@ -472,8 +552,6 @@ export async function POST(request) {
 		}
 
 		// 5. Black Background Layer, Custom Canvas Zoom & Pan Framing (80% stage height when bottom media enabled)
-		const stageH = bottomInputIdx !== -1 ? 2 * Math.round((tH * 0.80) / 2) : tH;
-		const bottomSlotH = tH - stageH;
 		const parsedScale = Number(videoScale);
 		const effectiveFrameScale = Number.isFinite(parsedScale)
 			? Math.max(0.3, Math.min(5.0, parsedScale / 100))
@@ -528,9 +606,11 @@ export async function POST(request) {
 		// Calculate target duration adjusted for video speed so FFmpeg never loops indefinitely
 		let rawDuration = validHighlights.length > 0
 			? validHighlights.reduce((sum, c) => sum + (c.end - c.start), 0)
-			: (trim.enabled && trim.end > trim.start)
-				? (trim.end - trim.start)
-				: (metadata.duration || 36.2);
+			: resolvedTimelineEntries.length > 0
+				? resolvedTimelineEntries.reduce((sum, c) => sum + c.duration, 0)
+				: (trim.enabled && trim.end > trim.start)
+					? (trim.end - trim.start)
+					: (metadata.duration || 36.2);
 		if (isHookActive) {
 			const hookDur = Math.max(0.5, (Number(cliffhangerHook.end) || 43.0) - (Number(cliffhangerHook.start) || 40.5));
 			rawDuration = hookDur + rawDuration;
@@ -673,7 +753,7 @@ export async function POST(request) {
 		const audioMixLabels = [];
 
 		// (a) Original Audio (MUTED by default to eliminate copyright)
-		if (!muteOriginalAudio && Number.parseFloat(originalAudioVolume) > 0 && metadata.hasAudio) {
+		if (!muteOriginalAudio && Number.parseFloat(originalAudioVolume) > 0 && anyOrigAudio) {
 			const origAudioFilters = [];
 			origAudioFilters.push("aformat=channel_layouts=stereo");
 
