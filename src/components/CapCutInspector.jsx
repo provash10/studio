@@ -92,7 +92,7 @@ export default function CapCutInspector({
 	processedFilename = null,
 	blackBgLayer = true,
 	setBlackBgLayer,
-	videoScale = 94,
+	videoScale = 100,
 	setVideoScale,
 	videoPosition = { x: 0, y: 0 },
 	setVideoPosition,
@@ -142,6 +142,7 @@ export default function CapCutInspector({
 	onMoveOverlayLayer,
 	onUpdateOverlayLayer,
 	onRemoveOverlayLayer,
+	onClearOverlayLayers,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -652,17 +653,29 @@ export default function CapCutInspector({
 									<span className="text-[8.5px] text-slate-400 truncate">একটার ওপরে আরেকটা ছবি/ভিডিও (ডিফল্ট OFF)</span>
 								</div>
 							</div>
-							<button
-								type="button"
-								onClick={() => setOverlaysEnabled && setOverlaysEnabled(!overlaysEnabled)}
-								className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer shrink-0 ${
-									overlaysEnabled
-										? "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/60 shadow-sm"
-										: "bg-[#1a1d26] text-slate-400 border-[#2b2f3d] hover:text-white"
-								}`}
-							>
-								{overlaysEnabled ? `✓ ON (${overlayLayers.length})` : "🚫 OFF"}
-							</button>
+							<div className="flex items-center gap-1 shrink-0">
+								{overlayLayers.length > 0 && onClearOverlayLayers && (
+									<button
+										type="button"
+										onClick={onClearOverlayLayers}
+										className="px-2 py-1 rounded-md text-[9.5px] font-bold bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 transition-all cursor-pointer shrink-0"
+										title="সব ওভারলে মুছে ফেলুন"
+									>
+										✕ সব মুছুন
+									</button>
+								)}
+								<button
+									type="button"
+									onClick={() => setOverlaysEnabled && setOverlaysEnabled(!overlaysEnabled)}
+									className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer shrink-0 ${
+										overlaysEnabled
+											? "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/60 shadow-sm"
+											: "bg-[#1a1d26] text-slate-400 border-[#2b2f3d] hover:text-white"
+									}`}
+								>
+									{overlaysEnabled ? `✓ ON (${overlayLayers.length})` : "🚫 OFF"}
+								</button>
+							</div>
 						</div>
 
 						{overlaysEnabled && (
@@ -685,7 +698,7 @@ export default function CapCutInspector({
 										বামের মিডিয়া কার্ডে &ldquo;🎭 + Overlay উপরে&rdquo; ক্লিক করুন বা এখান থেকে আপলোড দিন
 									</div>
 								) : (
-									<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5">
+									<div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-0.5">
 										{overlayLayers.map((layer, lIdx) => {
 											const isTopMost = lIdx === overlayLayers.length - 1;
 											return (
@@ -736,8 +749,19 @@ export default function CapCutInspector({
 															)}
 															<button
 																type="button"
+																onClick={() =>
+																	onUpdateOverlayLayer &&
+																	onUpdateOverlayLayer(layer.id, { x: 50, y: 50, scale: 100 })
+																}
+																className="px-1 py-0.5 rounded bg-[#18252b] hover:bg-[#00e5ff] text-[#00e5ff] hover:text-black cursor-pointer text-[8px] font-bold"
+																title="পুরো ১০০% পর্দা জুড়ে করুন"
+															>
+																100%
+															</button>
+															<button
+																type="button"
 																onClick={() => onRemoveOverlayLayer && onRemoveOverlayLayer(layer.id)}
-																className="px-1 py-0.5 rounded bg-[#2c151a] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer text-[8.5px]"
+																className="px-1.5 py-0.5 rounded bg-[#2c151a] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer text-[8.5px] font-bold"
 															>
 																✕
 															</button>

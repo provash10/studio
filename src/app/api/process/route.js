@@ -21,7 +21,7 @@ export async function POST(request) {
 			// Anti-copyright visual techniques
 			mirror = true,
 			blackBgLayer = true, // The Arman Raj red-mark technique: solid black layer underneath + centered overlay
-			videoScale = 94,
+			videoScale = 100,
 			videoPosition = { x: 0, y: 0 },
 			applyZoom = true, // 2% safe zoom with headroom protection enabled by default
 			applyWavyMotion = false, // 3% soft motion

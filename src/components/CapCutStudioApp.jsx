@@ -51,7 +51,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setPreviewMode("raw");
 
 		if (wasEmpty) {
-			setVideoScale(category === "magic" ? 100 : 94);
+			setVideoScale(100);
 			setVideoPosition({ x: 0, y: 0 });
 			setAutoTrim40s(false);
 			setTrimStart(0);
@@ -162,7 +162,16 @@ export default function CapCutStudioApp({ category = "main" }) {
 	};
 
 	const handleRemoveOverlayLayer = (id) => {
-		setOverlayLayers((prev) => prev.filter((l) => l.id !== id));
+		setOverlayLayers((prev) => {
+			const next = prev.filter((l) => l.id !== id);
+			if (next.length === 0) setOverlaysEnabled(false);
+			return next;
+		});
+	};
+
+	const handleClearOverlayLayers = () => {
+		setOverlayLayers([]);
+		setOverlaysEnabled(false);
 	};
 
 	// Video Format Type & Aspect Ratio
@@ -193,7 +202,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 
 	// Left Editing Checklist States
 	const [blackBgLayer, setBlackBgLayer] = useState(category === "magic" ? false : true); // black.jpg solid layer (disabled in magic mode)
-	const [videoScale, setVideoScale] = useState(category === "magic" ? 100 : 94); // 100% scale in magic, 94% scale in copyright mode
+	const [videoScale, setVideoScale] = useState(100); // Default 100% full frame across all modes
 	const [videoPosition, setVideoPosition] = useState({ x: 0, y: 0 }); // Canvas pan offset (% of frame width/height)
 	// Optional 80% / 20% Top-Bottom Video/Image Split (Default OFF across all modes)
 	const [bottomMedia, setBottomMedia] = useState({
@@ -335,7 +344,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		if (mode === "auto") {
 			// Auto mode enables visual/audio safeguards while keeping Original Voice, AI Voice & Caption independent
 			setBlackBgLayer(true);
-			setVideoScale(94);
+			setVideoScale(100);
 			setOverlayChroma(true);
 			setMirror(true);
 			setApplyZoom(true);
@@ -814,7 +823,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						autoCaption: bCaptions || { enabled: false, segments: [] },
 						mirror: isMagic ? false : mirror,
 						blackBgLayer: isMagic ? false : blackBgLayer,
-						videoScale: Number(videoScale) || (isMagic ? 100 : 94),
+						videoScale: Number(videoScale) || 100,
 						videoPosition: videoPosition || { x: 0, y: 0 },
 						bottomMedia,
 						applyZoom: isMagic ? false : applyZoom,
@@ -929,7 +938,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setShortResults([]);
 		setCurrentTime(0);
 		setSeekTime(null);
-		setVideoScale(category === "magic" ? 100 : 94);
+		setVideoScale(100);
 		setVideoPosition({ x: 0, y: 0 });
 	};
 
@@ -962,7 +971,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setPreviewMode("raw");
-		setVideoScale(category === "magic" ? 100 : 94);
+		setVideoScale(100);
 		setVideoPosition({ x: 0, y: 0 });
 		if (category === "long") {
 			setHighlightClips([]);
@@ -1123,7 +1132,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		autoCaption: isMagic ? { enabled: false, segments: [] } : captionObj,
 		mirror: isMagic ? false : mirror,
 		blackBgLayer: isMagic ? false : blackBgLayer,
-		videoScale: Number(videoScale) || (isMagic ? 100 : 94),
+		videoScale: Number(videoScale) || 100,
 		videoPosition: videoPosition || { x: 0, y: 0 },
 		bottomMedia,
 		overlayLayers: overlaysEnabled ? overlayLayers : [],
@@ -1643,7 +1652,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 					autoCaption: isMagic ? { enabled: false, segments: [] } : captionPayload,
 					mirror: isMagic ? false : mirror,
 					blackBgLayer: isMagic ? false : blackBgLayer,
-					videoScale: Number(videoScale) || (isMagic ? 100 : 94),
+					videoScale: Number(videoScale) || 100,
 					videoPosition: videoPosition || { x: 0, y: 0 },
 					bottomMedia,
 					overlayLayers: overlaysEnabled ? overlayLayers : [],
@@ -1919,7 +1928,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						setVideoScale={setVideoScale}
 						videoPosition={videoPosition}
 						setVideoPosition={setVideoPosition}
-						defaultVideoScale={category === "magic" ? 100 : 94}
+						defaultVideoScale={100}
 						textOverlay={textOverlay}
 						showTextOverlay={showTextOverlay}
 						textPosition={textPosition}
@@ -1964,6 +1973,10 @@ export default function CapCutStudioApp({ category = "main" }) {
 						timelineClips={timelineClips}
 						overlayLayers={overlaysEnabled ? overlayLayers : []}
 						onUpdateOverlayLayer={handleUpdateOverlayLayer}
+						onRemoveOverlayLayer={handleRemoveOverlayLayer}
+						onMoveOverlayLayer={handleMoveOverlayLayer}
+						onClearOverlayLayers={handleClearOverlayLayers}
+						onClearBottomMedia={() => setBottomMedia((prev) => ({ ...(prev || {}), enabled: false }))}
 					/>
 				</div>
 
@@ -2075,6 +2088,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 						onMoveOverlayLayer={handleMoveOverlayLayer}
 						onUpdateOverlayLayer={handleUpdateOverlayLayer}
 						onRemoveOverlayLayer={handleRemoveOverlayLayer}
+						onClearOverlayLayers={handleClearOverlayLayers}
 					/>
 				</div>
 			</div>

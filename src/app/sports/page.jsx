@@ -272,7 +272,16 @@ export default function SportsPage() {
 	};
 
 	const handleRemoveOverlayLayer = (id) => {
-		setOverlayLayers((prev) => prev.filter((l) => l.id !== id));
+		setOverlayLayers((prev) => {
+			const next = prev.filter((l) => l.id !== id);
+			if (next.length === 0) setOverlaysEnabled(false);
+			return next;
+		});
+	};
+
+	const handleClearOverlayLayers = () => {
+		setOverlayLayers([]);
+		setOverlaysEnabled(false);
 	};
 
 	const handleUploadBottomMedia = async (e) => {
@@ -844,6 +853,10 @@ export default function SportsPage() {
 						timelineClips={timelineClips}
 						overlayLayers={overlaysEnabled ? overlayLayers : []}
 						onUpdateOverlayLayer={handleUpdateOverlayLayer}
+						onRemoveOverlayLayer={handleRemoveOverlayLayer}
+						onMoveOverlayLayer={handleMoveOverlayLayer}
+						onClearOverlayLayers={handleClearOverlayLayers}
+						onClearBottomMedia={() => setBottomMedia((prev) => ({ ...(prev || {}), enabled: false }))}
 					/>
 				</div>
 
@@ -948,6 +961,7 @@ export default function SportsPage() {
 						onMoveOverlayLayer={handleMoveOverlayLayer}
 						onUpdateOverlayLayer={handleUpdateOverlayLayer}
 						onRemoveOverlayLayer={handleRemoveOverlayLayer}
+						onClearOverlayLayers={handleClearOverlayLayers}
 					/>
 				</div>
 			</div>

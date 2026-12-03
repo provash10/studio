@@ -72,7 +72,7 @@ export default function CapCutMediaLibrary({
 	// Left Side Editing Checklist props
 	blackBgLayer,
 	setBlackBgLayer,
-	videoScale = 94,
+	videoScale = 100,
 	setVideoScale,
 	overlayChroma = true,
 	setOverlayChroma,
@@ -1953,7 +1953,7 @@ export default function CapCutMediaLibrary({
 								setBrightness(0.03);
 								setContrast(1.05);
 								setSaturation(1.08);
-								setVideoScale(94);
+								setVideoScale(100);
 							}}
 							className="text-[9px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
 						>
