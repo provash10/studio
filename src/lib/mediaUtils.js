@@ -52,7 +52,9 @@ export function createOverlayLayerItem(asset) {
 		title: asset.title || asset.filename,
 		x: 50,
 		y: 50,
-		scale: 42,
+		scale: 55,
+		heightPct: null,
+		fit: "contain",
 		opacity: 100,
 		mute: true,
 	};

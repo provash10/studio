@@ -121,12 +121,15 @@ export default function CapCutStudioApp({ category = "main" }) {
 	// Floating Overlay Layers on top of Main Video (Default OFF, z-order editable)
 	const [overlaysEnabled, setOverlaysEnabled] = useState(false);
 	const [overlayLayers, setOverlayLayers] = useState([]);
+	const [selectedOverlayId, setSelectedOverlayId] = useState(null);
 	const [isUploadingOverlay, setIsUploadingOverlay] = useState(false);
 
 	const handleAddOverlayFromMedia = (mediaItem) => {
 		if (!mediaItem) return;
+		const newLayer = createOverlayLayerItem(mediaItem);
 		setOverlaysEnabled(true);
-		setOverlayLayers((prev) => [...prev, createOverlayLayerItem(mediaItem)]);
+		setOverlayLayers((prev) => [...prev, newLayer]);
+		setSelectedOverlayId(newLayer.id);
 	};
 
 	const handleUploadOverlayLayer = async (e) => {
@@ -135,9 +138,11 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setIsUploadingOverlay(true);
 		try {
 			const uploaded = await uploadSingleAsset(file);
+			const newLayer = createOverlayLayerItem(uploaded);
 			setMediaItems((prev) => [...prev, uploaded]);
 			setOverlaysEnabled(true);
-			setOverlayLayers((prev) => [...prev, createOverlayLayerItem(uploaded)]);
+			setOverlayLayers((prev) => [...prev, newLayer]);
+			setSelectedOverlayId(newLayer.id);
 		} catch (err) {
 			alert(err.message || "Overlay upload failed");
 		} finally {
@@ -167,11 +172,13 @@ export default function CapCutStudioApp({ category = "main" }) {
 			if (next.length === 0) setOverlaysEnabled(false);
 			return next;
 		});
+		setSelectedOverlayId((prevSel) => (prevSel === id ? null : prevSel));
 	};
 
 	const handleClearOverlayLayers = () => {
 		setOverlayLayers([]);
 		setOverlaysEnabled(false);
+		setSelectedOverlayId(null);
 	};
 
 	// Video Format Type & Aspect Ratio
@@ -1972,6 +1979,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						bottomMedia={bottomMedia}
 						timelineClips={timelineClips}
 						overlayLayers={overlaysEnabled ? overlayLayers : []}
+						selectedOverlayId={selectedOverlayId}
+						onSelectOverlayLayer={setSelectedOverlayId}
 						onUpdateOverlayLayer={handleUpdateOverlayLayer}
 						onRemoveOverlayLayer={handleRemoveOverlayLayer}
 						onMoveOverlayLayer={handleMoveOverlayLayer}
@@ -2083,6 +2092,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						overlaysEnabled={overlaysEnabled}
 						setOverlaysEnabled={setOverlaysEnabled}
 						overlayLayers={overlayLayers}
+						selectedOverlayId={selectedOverlayId}
+						onSelectOverlayLayer={setSelectedOverlayId}
 						onUploadOverlayLayer={handleUploadOverlayLayer}
 						isUploadingOverlay={isUploadingOverlay}
 						onMoveOverlayLayer={handleMoveOverlayLayer}

@@ -44,6 +44,7 @@ export default function SportsPage() {
 	// Floating Overlay Layers on top of Video (Default OFF)
 	const [overlaysEnabled, setOverlaysEnabled] = useState(false);
 	const [overlayLayers, setOverlayLayers] = useState([]);
+	const [selectedOverlayId, setSelectedOverlayId] = useState(null);
 	const [isUploadingOverlay, setIsUploadingOverlay] = useState(false);
 	const [overlayChroma, setOverlayChroma] = useState(true);
 	const [autoTrim40s, setAutoTrim40s] = useState(false);
@@ -235,8 +236,10 @@ export default function SportsPage() {
 
 	const handleAddOverlayFromMedia = (mediaItem) => {
 		if (!mediaItem) return;
+		const newLayer = createOverlayLayerItem(mediaItem);
 		setOverlaysEnabled(true);
-		setOverlayLayers((prev) => [...prev, createOverlayLayerItem(mediaItem)]);
+		setOverlayLayers((prev) => [...prev, newLayer]);
+		setSelectedOverlayId(newLayer.id);
 	};
 
 	const handleUploadOverlayLayer = async (e) => {
@@ -245,9 +248,11 @@ export default function SportsPage() {
 		setIsUploadingOverlay(true);
 		try {
 			const uploaded = await uploadSingleAsset(file);
+			const newLayer = createOverlayLayerItem(uploaded);
 			setMediaItems((prev) => [...prev, uploaded]);
 			setOverlaysEnabled(true);
-			setOverlayLayers((prev) => [...prev, createOverlayLayerItem(uploaded)]);
+			setOverlayLayers((prev) => [...prev, newLayer]);
+			setSelectedOverlayId(newLayer.id);
 		} catch (err) {
 			alert(err.message || "Overlay upload failed");
 		} finally {
@@ -277,11 +282,13 @@ export default function SportsPage() {
 			if (next.length === 0) setOverlaysEnabled(false);
 			return next;
 		});
+		setSelectedOverlayId((prevSel) => (prevSel === id ? null : prevSel));
 	};
 
 	const handleClearOverlayLayers = () => {
 		setOverlayLayers([]);
 		setOverlaysEnabled(false);
+		setSelectedOverlayId(null);
 	};
 
 	const handleUploadBottomMedia = async (e) => {
@@ -852,6 +859,8 @@ export default function SportsPage() {
 						bottomMedia={bottomMedia}
 						timelineClips={timelineClips}
 						overlayLayers={overlaysEnabled ? overlayLayers : []}
+						selectedOverlayId={selectedOverlayId}
+						onSelectOverlayLayer={setSelectedOverlayId}
 						onUpdateOverlayLayer={handleUpdateOverlayLayer}
 						onRemoveOverlayLayer={handleRemoveOverlayLayer}
 						onMoveOverlayLayer={handleMoveOverlayLayer}
@@ -956,6 +965,8 @@ export default function SportsPage() {
 						overlaysEnabled={overlaysEnabled}
 						setOverlaysEnabled={setOverlaysEnabled}
 						overlayLayers={overlayLayers}
+						selectedOverlayId={selectedOverlayId}
+						onSelectOverlayLayer={setSelectedOverlayId}
 						onUploadOverlayLayer={handleUploadOverlayLayer}
 						isUploadingOverlay={isUploadingOverlay}
 						onMoveOverlayLayer={handleMoveOverlayLayer}

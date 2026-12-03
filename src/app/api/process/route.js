@@ -686,11 +686,19 @@ export async function POST(request) {
 		// 6.4 Floating Video / Image Overlay Layers (Composite in z-order: index 0 -> last = frontmost)
 		if (resolvedOverlayEntries.length > 0) {
 			resolvedOverlayEntries.forEach((ov, oIdx) => {
-				const ovW = 2 * Math.max(16, Math.round((tW * Math.max(15, Math.min(100, Number(ov.scale) || 42))) / 200));
-				const opacity = Math.max(0.2, Math.min(1.0, Number(ov.opacity ?? 100) / 100));
-				const pxX = Math.max(5, Math.min(95, Number(ov.x ?? 50))) / 100;
-				const pxY = Math.max(5, Math.min(95, Number(ov.y ?? 50))) / 100;
-				let prep = `[${ov.inputIdx}:v]scale=${ovW}:-2,fps=${outFps},setsar=1,trim=0:${targetDuration.toFixed(3)},setpts=PTS-STARTPTS`;
+				const scalePct = Math.max(10, Math.min(150, Number(ov.scale) || 55));
+				const ovW = 2 * Math.max(16, Math.round((tW * scalePct) / 200));
+				const hPct = ov.heightPct ? Math.max(10, Math.min(100, Number(ov.heightPct))) : null;
+				const ovH = hPct ? 2 * Math.max(16, Math.round((tH * hPct) / 200)) : null;
+				const opacity = Math.max(0.1, Math.min(1.0, Number(ov.opacity ?? 100) / 100));
+				const pxX = Math.max(0, Math.min(100, Number(ov.x ?? 50))) / 100;
+				const pxY = Math.max(0, Math.min(100, Number(ov.y ?? 50))) / 100;
+				const scaleFilter = ovH && ov.fit === "cover"
+					? `scale=${ovW}:${ovH}:force_original_aspect_ratio=increase,crop=${ovW}:${ovH}`
+					: ovH
+						? `scale=${ovW}:${ovH}:force_original_aspect_ratio=decrease,pad=${ovW}:${ovH}:(ow-iw)/2:(oh-ih)/2:color=black@0`
+						: `scale=${ovW}:-2`;
+				let prep = `[${ov.inputIdx}:v]${scaleFilter},fps=${outFps},setsar=1,trim=0:${targetDuration.toFixed(3)},setpts=PTS-STARTPTS`;
 				if (opacity < 0.99) {
 					prep += `,format=yuva420p,colorchannelmixer=aa=${opacity.toFixed(2)}`;
 				} else {
