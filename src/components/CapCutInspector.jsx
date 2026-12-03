@@ -130,10 +130,18 @@ export default function CapCutInspector({
 	detectedCharacters = [],
 	shortResults = [],
 	onSelectShort,
-	bottomMedia = { enabled: false, filename: null, url: null, type: "image", mute: true, title: "" },
+	bottomMedia = { enabled: false, position: "bottom", filename: null, url: null, type: "image", mute: true, title: "" },
 	setBottomMedia,
 	onUploadBottomMedia,
 	isUploadingBottomMedia = false,
+	overlaysEnabled = false,
+	setOverlaysEnabled,
+	overlayLayers = [],
+	onUploadOverlayLayer,
+	isUploadingOverlay = false,
+	onMoveOverlayLayer,
+	onUpdateOverlayLayer,
+	onRemoveOverlayLayer,
 }) {
 	const [activeTopTab, setActiveTopTab] = useState("video"); // 'video', 'voice', 'animation', 'adjustment'
 	const [activeSubTab, setActiveSubTab] = useState("basic"); // 'basic', 'cutout', 'mask'
@@ -508,14 +516,14 @@ export default function CapCutInspector({
 						</div>
 					)}
 
-					{/* 📐 80% Main + 20% Bottom Video/Image Split Card (Available in ALL Modes, Default OFF) */}
+					{/* 📐 80% / 20% Flexible Top-Bottom Video/Image Split Card (Available in ALL Modes, Default OFF) */}
 					<div className="bg-[#14171f] border border-[#2a3140] rounded-xl p-2.5 flex flex-col gap-2 shadow-md">
 						<div className="flex items-center justify-between gap-2">
 							<div className="flex items-center gap-1.5 min-w-0">
 								<Layers className="w-3.5 h-3.5 text-[#00e5ff] shrink-0" />
 								<div className="flex flex-col leading-tight min-w-0">
-									<span className="text-[10.5px] font-bold text-white truncate">80% Main + 20% Bottom</span>
-									<span className="text-[8.5px] text-slate-400 truncate">নিচে অন্য ভিডিও বা ছবি (ডিফল্ট OFF)</span>
+									<span className="text-[10.5px] font-bold text-white truncate">80% / 20% Split Layout</span>
+									<span className="text-[8.5px] text-slate-400 truncate">উপরে বা নিচে ২০% ভিডিও/ছবি (ডিফল্ট OFF)</span>
 								</div>
 							</div>
 							<button
@@ -536,8 +544,44 @@ export default function CapCutInspector({
 
 						{bottomMedia?.enabled && (
 							<div className="flex flex-col gap-2 bg-[#0f1219] p-2 rounded-lg border border-[#222836]">
+								{/* Top 20% vs Bottom 20% Switcher */}
+								<div className="grid grid-cols-2 gap-1 bg-[#161b26] p-0.5 rounded border border-[#262d3d]">
+									<button
+										type="button"
+										onClick={() =>
+											setBottomMedia &&
+											setBottomMedia((prev) => ({ ...(prev || {}), position: "bottom" }))
+										}
+										className={`py-1 px-1.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
+											bottomMedia?.position !== "top"
+												? "bg-[#00e5ff]/20 text-[#00e5ff] border border-[#00e5ff]/50"
+												: "text-slate-400 hover:text-white"
+										}`}
+									>
+										Main Top 80% + Bot 20%
+									</button>
+									<button
+										type="button"
+										onClick={() =>
+											setBottomMedia &&
+											setBottomMedia((prev) => ({ ...(prev || {}), position: "top" }))
+										}
+										className={`py-1 px-1.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
+											bottomMedia?.position === "top"
+												? "bg-[#00e5ff]/20 text-[#00e5ff] border border-[#00e5ff]/50"
+												: "text-slate-400 hover:text-white"
+										}`}
+									>
+										Top 20% + Main Bot 80%
+									</button>
+								</div>
+
 								<label className="w-full py-1.5 px-2.5 rounded-lg border border-dashed border-[#00e5ff]/45 hover:border-[#00e5ff] bg-[#141a24] text-[10px] font-bold text-[#00e5ff] flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-									<span>{isUploadingBottomMedia ? "আপলোড হচ্ছে..." : "📤 নিচের ২০% এর জন্য ভিডিও বা ছবি দিন"}</span>
+									<span>
+										{isUploadingBottomMedia
+											? "আপলোড হচ্ছে..."
+											: `📤 ${bottomMedia?.position === "top" ? "উপরের" : "নিচের"} ২০% এর জন্য ভিডিও বা ছবি দিন`}
+									</span>
 									<input
 										type="file"
 										accept="video/*,image/*"
@@ -570,7 +614,7 @@ export default function CapCutInspector({
 															? "bg-[#1a1d26] text-slate-400 border-[#2e3342]"
 															: "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
 													}`}
-													title="নিচের ভিডিওর সাউন্ড মিউট বা চালু করুন"
+													title="২০% ভিডিওর সাউন্ড মিউট বা চালু করুন"
 												>
 													{bottomMedia.mute !== false ? "🔇 Muted" : "🔊 Sound"}
 												</button>
@@ -587,11 +631,151 @@ export default function CapCutInspector({
 													}))
 												}
 												className="p-1 rounded bg-[#2a1519] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer"
-												title="নিচের মিডিয়া মুছুন"
+												title="২০% মিডিয়া মুছুন"
 											>
 												<Trash2 className="w-2.5 h-2.5" />
 											</button>
 										</div>
+									</div>
+								)}
+							</div>
+						)}
+					</div>
+
+					{/* 🎭 Floating Overlay Layers (PIP Video/Image Above Main Screen — Default OFF, Choose Layer Top Order!) */}
+					<div className="bg-[#14171f] border border-[#2a3140] rounded-xl p-2.5 flex flex-col gap-2 shadow-md">
+						<div className="flex items-center justify-between gap-2">
+							<div className="flex items-center gap-1.5 min-w-0">
+								<Sparkles className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
+								<div className="flex flex-col leading-tight min-w-0">
+									<span className="text-[10.5px] font-bold text-white truncate">Overlay Layer (পর্দার উপরে)</span>
+									<span className="text-[8.5px] text-slate-400 truncate">একটার ওপরে আরেকটা ছবি/ভিডিও (ডিফল্ট OFF)</span>
+								</div>
+							</div>
+							<button
+								type="button"
+								onClick={() => setOverlaysEnabled && setOverlaysEnabled(!overlaysEnabled)}
+								className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer shrink-0 ${
+									overlaysEnabled
+										? "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/60 shadow-sm"
+										: "bg-[#1a1d26] text-slate-400 border-[#2b2f3d] hover:text-white"
+								}`}
+							>
+								{overlaysEnabled ? `✓ ON (${overlayLayers.length})` : "🚫 OFF"}
+							</button>
+						</div>
+
+						{overlaysEnabled && (
+							<div className="flex flex-col gap-2 bg-[#0f1219] p-2 rounded-lg border border-[#222836]">
+								<label className="w-full py-1.5 px-2.5 rounded-lg border border-dashed border-fuchsia-400/45 hover:border-fuchsia-400 bg-[#1a1424] text-[10px] font-bold text-fuchsia-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+									<span>{isUploadingOverlay ? "আপলোড হচ্ছে..." : "➕ উপরে বসানোর ভিডিও বা ছবি আপলোড করুন"}</span>
+									<input
+										type="file"
+										accept="video/*,image/*"
+										onChange={(e) => {
+											if (onUploadOverlayLayer) onUploadOverlayLayer(e);
+											e.target.value = "";
+										}}
+										className="hidden"
+									/>
+								</label>
+
+								{overlayLayers.length === 0 ? (
+									<div className="text-[9.5px] text-slate-400 text-center py-1">
+										বামের মিডিয়া কার্ডে &ldquo;🎭 + Overlay উপরে&rdquo; ক্লিক করুন বা এখান থেকে আপলোড দিন
+									</div>
+								) : (
+									<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5">
+										{overlayLayers.map((layer, lIdx) => {
+											const isTopMost = lIdx === overlayLayers.length - 1;
+											return (
+												<div
+													key={layer.id}
+													className="bg-[#161a24] border border-[#292d3d] rounded-lg p-2 flex flex-col gap-1.5 text-[9.5px]"
+												>
+													<div className="flex items-center justify-between gap-1">
+														<div className="flex items-center gap-1 min-w-0">
+															<span className={`px-1 py-0.5 rounded font-mono text-[8px] font-bold ${
+																isTopMost ? "bg-fuchsia-500/25 text-fuchsia-300 border border-fuchsia-400/50" : "bg-slate-800 text-slate-300"
+															}`}>
+																{isTopMost ? "TOP" : `L${lIdx + 1}`}
+															</span>
+															<span className="text-slate-200 truncate font-medium">{layer.title}</span>
+														</div>
+														<div className="flex items-center gap-0.5 shrink-0">
+															<button
+																type="button"
+																disabled={isTopMost}
+																onClick={() => onMoveOverlayLayer && onMoveOverlayLayer(layer.id, 1)}
+																className="px-1 py-0.5 rounded bg-[#232736] hover:bg-fuchsia-600/40 text-slate-200 disabled:opacity-30 cursor-pointer text-[8.5px]"
+																title="আরও উপরে আনুন (Bring Front)"
+															>
+																▲
+															</button>
+															<button
+																type="button"
+																disabled={lIdx === 0}
+																onClick={() => onMoveOverlayLayer && onMoveOverlayLayer(layer.id, -1)}
+																className="px-1 py-0.5 rounded bg-[#232736] hover:bg-slate-700 text-slate-200 disabled:opacity-30 cursor-pointer text-[8.5px]"
+																title="পিছনে পাঠান (Send Back)"
+															>
+																▼
+															</button>
+															{layer.type === "video" && (
+																<button
+																	type="button"
+																	onClick={() =>
+																		onUpdateOverlayLayer &&
+																		onUpdateOverlayLayer(layer.id, { mute: layer.mute === false })
+																	}
+																	className="px-1 py-0.5 rounded bg-[#1d222e] text-slate-300 cursor-pointer text-[8.5px]"
+																	title="ওভারলে ভিডিওর সাউন্ড"
+																>
+																	{layer.mute !== false ? "🔇" : "🔊"}
+																</button>
+															)}
+															<button
+																type="button"
+																onClick={() => onRemoveOverlayLayer && onRemoveOverlayLayer(layer.id)}
+																className="px-1 py-0.5 rounded bg-[#2c151a] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer text-[8.5px]"
+															>
+																✕
+															</button>
+														</div>
+													</div>
+													<div className="grid grid-cols-2 gap-2 items-center text-[8.5px] text-slate-400">
+														<label className="flex items-center gap-1">
+															<span>Size {Math.round(layer.scale || 42)}%</span>
+															<input
+																type="range"
+																min={15}
+																max={100}
+																value={Math.round(layer.scale || 42)}
+																onChange={(e) =>
+																	onUpdateOverlayLayer &&
+																	onUpdateOverlayLayer(layer.id, { scale: Number(e.target.value) })
+																}
+																className="w-full accent-fuchsia-400 h-1 cursor-pointer"
+															/>
+														</label>
+														<label className="flex items-center gap-1">
+															<span>Opac {Math.round(layer.opacity ?? 100)}%</span>
+															<input
+																type="range"
+																min={20}
+																max={100}
+																value={Math.round(layer.opacity ?? 100)}
+																onChange={(e) =>
+																	onUpdateOverlayLayer &&
+																	onUpdateOverlayLayer(layer.id, { opacity: Number(e.target.value) })
+																}
+																className="w-full accent-fuchsia-400 h-1 cursor-pointer"
+															/>
+														</label>
+													</div>
+												</div>
+											);
+										})}
 									</div>
 								)}
 							</div>

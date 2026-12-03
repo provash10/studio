@@ -77,11 +77,14 @@ export default function CapCutPlayer({
 	setPreviewMode,
 	onExport,
 	category = "main",
-	bottomMedia = { enabled: false, url: null, type: "image", mute: true },
+	bottomMedia = { enabled: false, position: "bottom", url: null, type: "image", mute: true },
 	timelineClips = [],
+	overlayLayers = [],
+	onUpdateOverlayLayer,
 }) {
 	const videoRef = useRef(null);
 	const bottomVideoRef = useRef(null);
+	const overlayVideoRefs = useRef({});
 	const voiceAudioRef = useRef(null);
 	const bgmAudioRef = useRef(null);
 	const canvasRef = useRef(null);
@@ -200,6 +203,7 @@ export default function CapCutPlayer({
 
 	const isCopyrightFreeActive = previewMode === "copyright_free" && Boolean(processedVideoUrl);
 	const hasBottomSlot = Boolean(bottomMedia?.enabled && bottomMedia?.url && !isCopyrightFreeActive);
+	const splitAtTop = hasBottomSlot && bottomMedia?.position === "top";
 	const isMultiSequence =
 		!isCopyrightFreeActive &&
 		Array.isArray(timelineClips) &&
@@ -312,7 +316,7 @@ export default function CapCutPlayer({
 			}
 		}
 
-		// 3. Synchronized Bottom 20% Media Video (if enabled)
+		// 3. Synchronized Bottom/Top 20% Media Video + Floating Overlay Videos
 		if (bottomVideoRef.current && hasBottomSlot && bottomMedia?.type === "video") {
 			if (shouldPlay) {
 				bottomVideoRef.current.muted = bottomMedia?.mute !== false;
@@ -321,6 +325,69 @@ export default function CapCutPlayer({
 				bottomVideoRef.current.pause();
 			}
 		}
+		if (Array.isArray(overlayLayers)) {
+			overlayLayers.forEach((ov) => {
+				const el = overlayVideoRefs.current[ov.id];
+				if (!el) return;
+				if (shouldPlay) {
+					el.muted = ov.mute !== false;
+					el.play().catch(() => {});
+				} else {
+					el.pause();
+				}
+			});
+		}
+	};
+
+	const startOverlayDrag = (layer, e) => {
+		if (!canvasRef.current || !onUpdateOverlayLayer) return;
+		e.stopPropagation();
+		e.preventDefault();
+		const pt0 = getClientXY(e);
+		const startX = Number(layer.x) || 50;
+		const startY = Number(layer.y) || 50;
+		const onMove = (ev) => {
+			if (!canvasRef.current) return;
+			const pt = getClientXY(ev);
+			const rect = canvasRef.current.getBoundingClientRect();
+			const nx = Math.max(5, Math.min(95, Number((startX + ((pt.x - pt0.x) / Math.max(1, rect.width)) * 100).toFixed(1))));
+			const ny = Math.max(5, Math.min(95, Number((startY + ((pt.y - pt0.y) / Math.max(1, rect.height)) * 100).toFixed(1))));
+			onUpdateOverlayLayer(layer.id, { x: nx, y: ny });
+		};
+		const onEnd = () => {
+			window.removeEventListener("mousemove", onMove);
+			window.removeEventListener("mouseup", onEnd);
+			window.removeEventListener("touchmove", onMove);
+			window.removeEventListener("touchend", onEnd);
+		};
+		window.addEventListener("mousemove", onMove);
+		window.addEventListener("mouseup", onEnd);
+		window.addEventListener("touchmove", onMove, { passive: true });
+		window.addEventListener("touchend", onEnd);
+	};
+
+	const renderSplitSlot = () => {
+		if (!hasBottomSlot) return null;
+		return (
+			<div
+				className={`relative z-[19] w-full h-[20%] bg-black overflow-hidden shrink-0 ${
+					splitAtTop ? "border-b border-white/25" : "border-t border-white/25"
+				}`}
+			>
+				{bottomMedia.type === "video" ? (
+					<video
+						ref={bottomVideoRef}
+						src={bottomMedia.url}
+						muted={bottomMedia.mute !== false}
+						loop
+						playsInline
+						className="w-full h-full object-cover"
+					/>
+				) : (
+					<img src={bottomMedia.url} alt="20% Split Media" className="w-full h-full object-cover" />
+				)}
+			</div>
+		);
 	};
 
 	// Reset sequence index cleanly if clip list shrinks or empties
@@ -782,6 +849,7 @@ export default function CapCutPlayer({
 						width: "100%",
 					}}
 				>
+					{splitAtTop && renderSplitSlot()}
 					<div className={`relative w-full ${hasBottomSlot ? "h-[80%] overflow-hidden" : "h-full"} flex items-center justify-center`}>
 					{/* The Solid Black Base Layer (black.jpg) */}
 					{blackBgLayer && !isCopyrightFreeActive && (
@@ -1292,27 +1360,50 @@ export default function CapCutPlayer({
 					)}
 					</div>
 
-					{/* Bottom 20% Media Slot (Live Video Loop or Image Overlay) */}
-					{hasBottomSlot && (
-						<div className="relative z-[19] w-full h-[20%] bg-black border-t border-white/25 overflow-hidden shrink-0">
-							{bottomMedia.type === "video" ? (
+					{/* Floating Overlay Video/Image Layers Above Canvas (Draggable & Z-Ordered) */}
+					{!isCopyrightFreeActive && Array.isArray(overlayLayers) && overlayLayers.map((layer, lIdx) => (
+						<div
+							key={layer.id}
+							onMouseDown={(e) => startOverlayDrag(layer, e)}
+							onTouchStart={(e) => startOverlayDrag(layer, e)}
+							style={{
+								position: "absolute",
+								left: `${Number(layer.x) ?? 50}%`,
+								top: `${Number(layer.y) ?? 50}%`,
+								width: `${Math.max(15, Math.min(100, Number(layer.scale) || 42))}%`,
+								opacity: (layer.opacity ?? 100) / 100,
+								transform: "translate(-50%, -50%)",
+								zIndex: 27 + lIdx,
+							}}
+							className="cursor-grab active:cursor-grabbing border border-fuchsia-400/75 hover:border-fuchsia-300 rounded overflow-hidden shadow-xl group"
+							title="ড্র্যাগ করে ওভারলে সরান"
+						>
+							<span className="absolute top-0.5 left-0.5 z-10 bg-black/80 text-fuchsia-300 font-mono text-[8px] px-1 rounded pointer-events-none">
+								L{lIdx + 1}
+							</span>
+							{layer.type === "video" ? (
 								<video
-									ref={bottomVideoRef}
-									src={bottomMedia.url}
-									muted={bottomMedia.mute !== false}
+									ref={(el) => {
+										if (el) overlayVideoRefs.current[layer.id] = el;
+										else delete overlayVideoRefs.current[layer.id];
+									}}
+									src={layer.url}
+									muted={layer.mute !== false}
 									loop
 									playsInline
-									className="w-full h-full object-cover"
+									className="w-full h-auto block pointer-events-none"
 								/>
 							) : (
 								<img
-									src={bottomMedia.url}
-									alt="Bottom 20% Media"
-									className="w-full h-full object-cover"
+									src={layer.url}
+									alt={layer.title || "Overlay"}
+									className="w-full h-auto block pointer-events-none"
 								/>
 							)}
 						</div>
-					)}
+					))}
+
+					{!splitAtTop && renderSplitSlot()}
 				</div>
 			</div>
 

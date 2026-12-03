@@ -6,7 +6,7 @@ import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
 import CapCutInspector from "@/components/CapCutInspector";
 import { CheckCircle2, FolderOpen, X } from "lucide-react";
-import { uploadMultipleAssets, uploadSingleAsset, sumTimelineDuration } from "@/lib/mediaUtils";
+import { uploadMultipleAssets, uploadSingleAsset, sumTimelineDuration, createOverlayLayerItem } from "@/lib/mediaUtils";
 
 export default function SportsPage() {
 	const [mediaItems, setMediaItems] = useState([]);
@@ -30,9 +30,10 @@ export default function SportsPage() {
 	const [blackBgLayer, setBlackBgLayer] = useState(true);
 	const [videoScale, setVideoScale] = useState(100);
 	const [videoPosition, setVideoPosition] = useState({ x: 0, y: 0 });
-	// Optional 80% Main + 20% Bottom Media Split (Default OFF)
+	// Optional 80% / 20% Top-Bottom Media Split (Default OFF)
 	const [bottomMedia, setBottomMedia] = useState({
 		enabled: false,
+		position: "bottom",
 		filename: null,
 		url: null,
 		type: "image",
@@ -40,6 +41,10 @@ export default function SportsPage() {
 		title: "",
 	});
 	const [isUploadingBottomMedia, setIsUploadingBottomMedia] = useState(false);
+	// Floating Overlay Layers on top of Video (Default OFF)
+	const [overlaysEnabled, setOverlaysEnabled] = useState(false);
+	const [overlayLayers, setOverlayLayers] = useState([]);
+	const [isUploadingOverlay, setIsUploadingOverlay] = useState(false);
 	const [overlayChroma, setOverlayChroma] = useState(true);
 	const [autoTrim40s, setAutoTrim40s] = useState(false);
 	const [trimStart, setTrimStart] = useState(0);
@@ -157,6 +162,7 @@ export default function SportsPage() {
 
 	const handleAddClipToTimeline = (mediaItem) => {
 		if (!mediaItem) return;
+		const wasEmpty = timelineClips.length === 0;
 		const nextClips = [
 			...timelineClips,
 			{ ...mediaItem, clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, mediaId: mediaItem.id },
@@ -165,6 +171,15 @@ export default function SportsPage() {
 		syncPrimaryFromClips(nextClips);
 		setProcessedVideoUrl(null);
 		setPreviewMode("raw");
+		if (wasEmpty && mediaItem.type === "video") {
+			setVideoScale(100);
+			setVideoPosition({ x: 0, y: 0 });
+			setTrimStart(0);
+			setTrimEnd(mediaItem.duration || 32);
+			setHighlightClips([]);
+			setHighlightDetectSource("");
+			handleDetectHighlights(mediaItem.filename, aspectRatio === "9:16" ? "short" : "long", mediaItem.title);
+		}
 	};
 
 	const handleRemoveTimelineClip = (clipId) => {
@@ -205,16 +220,59 @@ export default function SportsPage() {
 		}
 	};
 
-	const handleUseAsBottomMedia = (mediaItem) => {
+	const handleUseAsBottomMedia = (mediaItem, position = "bottom") => {
 		if (!mediaItem) return;
 		setBottomMedia((prev) => ({
 			...(prev || {}),
 			enabled: true,
+			position,
 			filename: mediaItem.filename,
 			url: mediaItem.url,
 			type: mediaItem.type,
 			title: mediaItem.title,
 		}));
+	};
+
+	const handleAddOverlayFromMedia = (mediaItem) => {
+		if (!mediaItem) return;
+		setOverlaysEnabled(true);
+		setOverlayLayers((prev) => [...prev, createOverlayLayerItem(mediaItem)]);
+	};
+
+	const handleUploadOverlayLayer = async (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		setIsUploadingOverlay(true);
+		try {
+			const uploaded = await uploadSingleAsset(file);
+			setMediaItems((prev) => [...prev, uploaded]);
+			setOverlaysEnabled(true);
+			setOverlayLayers((prev) => [...prev, createOverlayLayerItem(uploaded)]);
+		} catch (err) {
+			alert(err.message || "Overlay upload failed");
+		} finally {
+			setIsUploadingOverlay(false);
+		}
+	};
+
+	const handleMoveOverlayLayer = (id, delta) => {
+		setOverlayLayers((prev) => {
+			const idx = prev.findIndex((l) => l.id === id);
+			const target = idx + delta;
+			if (idx < 0 || target < 0 || target >= prev.length) return prev;
+			const copy = [...prev];
+			const [moved] = copy.splice(idx, 1);
+			copy.splice(target, 0, moved);
+			return copy;
+		});
+	};
+
+	const handleUpdateOverlayLayer = (id, patch) => {
+		setOverlayLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+	};
+
+	const handleRemoveOverlayLayer = (id) => {
+		setOverlayLayers((prev) => prev.filter((l) => l.id !== id));
 	};
 
 	const handleUploadBottomMedia = async (e) => {
@@ -275,35 +333,11 @@ export default function SportsPage() {
 
 		setIsUploading(true);
 		setErrorMessage("");
-		setProcessedVideoUrl(null);
-		setProcessedFilename(null);
-		setShortResults([]);
-		setPreviewMode("raw");
-		setCurrentTime(0);
-		setSeekTime(null);
 
 		try {
 			const uploaded = await uploadMultipleAssets(files);
-			if (uploaded.length === 0) return;
-			const isFirst = timelineClips.length === 0;
-			const newClips = uploaded.map((item) => ({
-				...item,
-				clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-				mediaId: item.id,
-			}));
-			const merged = [...timelineClips, ...newClips];
-			setMediaItems((prev) => [...prev, ...uploaded]);
-			setTimelineClips(merged);
-			syncPrimaryFromClips(merged);
-
-			if (isFirst && uploaded[0].type === "video") {
-				setVideoScale(100);
-				setVideoPosition({ x: 0, y: 0 });
-				setTrimStart(0);
-				setTrimEnd(uploaded[0].duration || 32);
-				setHighlightClips([]);
-				setHighlightDetectSource("");
-				handleDetectHighlights(uploaded[0].filename, aspectRatio === "9:16" ? "short" : "long", uploaded[0].title);
+			if (uploaded.length > 0) {
+				setMediaItems((prev) => [...prev, ...uploaded]);
 			}
 		} catch (err) {
 			setErrorMessage(err.message);
@@ -442,6 +476,7 @@ export default function SportsPage() {
 						videoScale,
 						videoPosition,
 						bottomMedia,
+						overlayLayers: overlaysEnabled ? overlayLayers : [],
 						blackBgLayer,
 						seamlessCut25s: editMode === "auto" ? true : Boolean(seamlessCut25s),
 						mirror: false,
@@ -537,6 +572,7 @@ export default function SportsPage() {
 						videoScale,
 						videoPosition,
 						bottomMedia,
+						overlayLayers: overlaysEnabled ? overlayLayers : [],
 						blackBgLayer,
 						seamlessCut25s: editMode === "auto" ? true : Boolean(seamlessCut25s),
 						colorFilter,
@@ -672,6 +708,7 @@ export default function SportsPage() {
 						onUpdateTimelineClipDuration={handleUpdateTimelineClipDuration}
 						onDeleteMediaItem={handleDeleteMediaItem}
 						onUseAsBottomMedia={handleUseAsBottomMedia}
+						onAddOverlayFromMedia={handleAddOverlayFromMedia}
 						uploadedVideo={videoUrl}
 						videoTitle={videoTitle}
 						duration={duration}
@@ -805,6 +842,8 @@ export default function SportsPage() {
 						category="sports"
 						bottomMedia={bottomMedia}
 						timelineClips={timelineClips}
+						overlayLayers={overlaysEnabled ? overlayLayers : []}
+						onUpdateOverlayLayer={handleUpdateOverlayLayer}
 					/>
 				</div>
 
@@ -901,6 +940,14 @@ export default function SportsPage() {
 						setBottomMedia={setBottomMedia}
 						onUploadBottomMedia={handleUploadBottomMedia}
 						isUploadingBottomMedia={isUploadingBottomMedia}
+						overlaysEnabled={overlaysEnabled}
+						setOverlaysEnabled={setOverlaysEnabled}
+						overlayLayers={overlayLayers}
+						onUploadOverlayLayer={handleUploadOverlayLayer}
+						isUploadingOverlay={isUploadingOverlay}
+						onMoveOverlayLayer={handleMoveOverlayLayer}
+						onUpdateOverlayLayer={handleUpdateOverlayLayer}
+						onRemoveOverlayLayer={handleRemoveOverlayLayer}
 					/>
 				</div>
 			</div>

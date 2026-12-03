@@ -34,7 +34,7 @@ export async function POST(request) {
 			videoSpeed = 1.10, // Default 1.10x speed boost for video and audio sync
 			// Audio & Voiceover
 			muteOriginalAudio = true, // Default to true: 100% mute original audio for zero copyright match!
-			originalAudioVolume = 0.0,
+			originalAudioVolume = 1.0,
 			applyAudioEqualizer = true,
 			stereoDelay = 20,
 			channelSwap = false,
@@ -62,7 +62,8 @@ export async function POST(request) {
 			ctaOverlays = { enabled: false, showSubscribe: true, showLike: true, showShare: true, startBeforeEnd: 7 },
 			outputSubfolder = "",
 			customTitle = "",
-			bottomMedia = { enabled: false, filename: null, type: "image", mute: true },
+			bottomMedia = { enabled: false, position: "bottom", filename: null, type: "image", mute: true },
+			overlayLayers = [],
 		} = data;
 
 		if (!filename) {
@@ -374,6 +375,32 @@ export async function POST(request) {
 			bottomInputIdx = currentInputIndex++;
 		}
 
+		// Input (Optional): Floating PIP Overlay Layers (Image / Video composited above canvas in array order)
+		const resolvedOverlayEntries = [];
+		if (Array.isArray(overlayLayers) && overlayLayers.length > 0) {
+			for (const ov of overlayLayers) {
+				if (!ov?.filename) continue;
+				const ovName = path.basename(ov.filename);
+				const ovPath = path.join(uploadDir, ovName);
+				if (!fsSync.existsSync(ovPath)) continue;
+				const isOvVideo = ov.type === "video" || /\.(mp4|mov|webm|mkv|avi)$/i.test(ovName);
+				let ovHasAudio = false;
+				if (isOvVideo) {
+					const ovMeta = await probeVideo(ovPath);
+					ovHasAudio = Boolean(ovMeta?.hasAudio && ov.mute === false);
+					ffmpegArgs.push("-stream_loop", "-1", "-i", ovPath);
+				} else {
+					ffmpegArgs.push("-loop", "1", "-framerate", String(outFps), "-i", ovPath);
+				}
+				resolvedOverlayEntries.push({
+					...ov,
+					isVideo: isOvVideo,
+					hasAudio: ovHasAudio,
+					inputIdx: currentInputIndex++,
+				});
+			}
+		}
+
 		// Input (Optional): Magic Outro Clip
 		let magicInputIdx = -1;
 		let magicClipPath = null;
@@ -405,6 +432,7 @@ export async function POST(request) {
 		}
 
 		// Filter complex chain
+		const keepOriginalAudio = !muteOriginalAudio && Number.parseFloat(originalAudioVolume) > 0 && anyOrigAudio;
 		const filters = [];
 		let baseV = `[${videoInputIdx}:v]`;
 		let baseA = `[${videoInputIdx}:a]`;
@@ -424,7 +452,7 @@ export async function POST(request) {
 				const hookFontSize = Math.max(24, Math.round(tH * 0.048));
 				filters.push(`[${hookInputIdx}:v]setpts=PTS-STARTPTS,drawtext=text='${safeHookText}':fontcolor=yellow:fontsize=${hookFontSize}:box=1:boxcolor=black@0.85:boxborderw=12:x='(w-text_w)/2':y='(h-text_h)*0.15'[vhook]`);
 				vLabels.push("[vhook]");
-				if (anyOrigAudio && !muteOriginalAudio) {
+				if (keepOriginalAudio) {
 					filters.push(`[${hookInputIdx}:a]asetpts=PTS-STARTPTS[ahook]`);
 					aLabels.push("[ahook]");
 				}
@@ -433,7 +461,7 @@ export async function POST(request) {
 			highlightInputIndices.forEach((inIdx, k) => {
 				filters.push(`[${inIdx}:v]setpts=PTS-STARTPTS[hv${k}]`);
 				vLabels.push(`[hv${k}]`);
-				if (anyOrigAudio && !muteOriginalAudio) {
+				if (keepOriginalAudio) {
 					filters.push(`[${inIdx}:a]asetpts=PTS-STARTPTS[ha${k}]`);
 					aLabels.push(`[ha${k}]`);
 				}
@@ -446,7 +474,7 @@ export async function POST(request) {
 				baseV = vLabels[0];
 			}
 
-			if (anyOrigAudio && !muteOriginalAudio) {
+			if (keepOriginalAudio) {
 				if (aLabels.length > 1) {
 					filters.push(`${aLabels.join("")}concat=n=${aLabels.length}:v=0:a=1[ahconcat]`);
 					baseA = "[ahconcat]";
@@ -462,7 +490,7 @@ export async function POST(request) {
 					`[${entry.inputIdx}:v]scale=${tW}:${stageH}:force_original_aspect_ratio=decrease,pad=${tW}:${stageH}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${outFps},setsar=1,format=yuv420p,setpts=PTS-STARTPTS[tlv${k}]`,
 				);
 				tlVLabels.push(`[tlv${k}]`);
-				if (anyOrigAudio && !muteOriginalAudio) {
+				if (keepOriginalAudio) {
 					if (entry.hasAudio) {
 						filters.push(
 							`[${entry.inputIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=whole_dur=${entry.duration.toFixed(3)},atrim=0:${entry.duration.toFixed(3)},asetpts=PTS-STARTPTS[tla${k}]`,
@@ -483,7 +511,7 @@ export async function POST(request) {
 				baseV = tlVLabels[0];
 			}
 
-			if (anyOrigAudio && !muteOriginalAudio && tlALabels.length > 0) {
+			if (keepOriginalAudio && tlALabels.length > 0) {
 				if (tlALabels.length > 1) {
 					filters.push(`${tlALabels.join("")}concat=n=${tlALabels.length}:v=0:a=1[tlaconcat]`);
 					baseA = "[tlaconcat]";
@@ -504,7 +532,7 @@ export async function POST(request) {
 			filters.push(`[vhook][${mainInputIdx}:v]concat=n=2:v=1:a=0[vstitched]`);
 			baseV = "[vstitched]";
 
-			if (metadata.hasAudio && !muteOriginalAudio) {
+			if (keepOriginalAudio) {
 				filters.push(`[${hookInputIdx}:a][${mainInputIdx}:a]concat=n=2:v=0:a=1[astitched]`);
 				baseA = "[astitched]";
 			}
@@ -617,14 +645,18 @@ export async function POST(request) {
 		}
 		const targetDuration = rawDuration / effectiveSpeed;
 
-		// 6.1 Stack Bottom 20% Video / Image Media below 80% Main Stage (exact tW x tH output)
+		// 6.1 Stack Top/Bottom 20% Video / Image Split with 80% Main Stage (exact tW x tH output)
 		if (bottomInputIdx !== -1 && bottomSlotH >= 16) {
-			const outFps = Number(fps) === 60 ? 60 : 30;
-			filters.push(`${baseV}fps=${outFps},setsar=1,format=yuv420p[vtop80]`);
+			const splitAtTop = bottomMedia?.position === "top";
+			filters.push(`${baseV}fps=${outFps},setsar=1,format=yuv420p[vmain80]`);
 			filters.push(
-				`[${bottomInputIdx}:v]scale=${tW}:${bottomSlotH}:force_original_aspect_ratio=increase,crop=${tW}:${bottomSlotH},fps=${outFps},setsar=1,format=yuv420p,trim=0:${targetDuration.toFixed(3)},setpts=PTS-STARTPTS[vbot20]`,
+				`[${bottomInputIdx}:v]scale=${tW}:${bottomSlotH}:force_original_aspect_ratio=increase,crop=${tW}:${bottomSlotH},fps=${outFps},setsar=1,format=yuv420p,trim=0:${targetDuration.toFixed(3)},setpts=PTS-STARTPTS[vextra20]`,
 			);
-			filters.push(`[vtop80][vbot20]vstack=inputs=2[vsplit8020]`);
+			filters.push(
+				splitAtTop
+					? `[vextra20][vmain80]vstack=inputs=2[vsplit8020]`
+					: `[vmain80][vextra20]vstack=inputs=2[vsplit8020]`,
+			);
 			baseV = "[vsplit8020]";
 		}
 
@@ -649,6 +681,29 @@ export async function POST(request) {
 				`[vsc_alt]tblend=all_mode=average:all_opacity=0.60:enable='lt(mod(t+0.03\\,${cutStr})\\,0.07)*gt(t\\,1.0)'[vsc_smooth]`
 			);
 			baseV = "[vsc_smooth]";
+		}
+
+		// 6.4 Floating Video / Image Overlay Layers (Composite in z-order: index 0 -> last = frontmost)
+		if (resolvedOverlayEntries.length > 0) {
+			resolvedOverlayEntries.forEach((ov, oIdx) => {
+				const ovW = 2 * Math.max(16, Math.round((tW * Math.max(15, Math.min(100, Number(ov.scale) || 42))) / 200));
+				const opacity = Math.max(0.2, Math.min(1.0, Number(ov.opacity ?? 100) / 100));
+				const pxX = Math.max(5, Math.min(95, Number(ov.x ?? 50))) / 100;
+				const pxY = Math.max(5, Math.min(95, Number(ov.y ?? 50))) / 100;
+				let prep = `[${ov.inputIdx}:v]scale=${ovW}:-2,fps=${outFps},setsar=1,trim=0:${targetDuration.toFixed(3)},setpts=PTS-STARTPTS`;
+				if (opacity < 0.99) {
+					prep += `,format=yuva420p,colorchannelmixer=aa=${opacity.toFixed(2)}`;
+				} else {
+					prep += `,format=yuv420p`;
+				}
+				const srcLabel = `[vov_src_${oIdx}]`;
+				const outLabel = `[vov_out_${oIdx}]`;
+				filters.push(`${prep}${srcLabel}`);
+				filters.push(
+					`${baseV}${srcLabel}overlay=x='(W*${pxX.toFixed(3)})-(w/2)':y='(H*${pxY.toFixed(3)})-(h/2)':eof_action=pass,format=yuv420p${outLabel}`,
+				);
+				baseV = outLabel;
+			});
 		}
 
 		// 6.5 Draw Text Overlay (Draggable Hook with Black Box & Yellow Text)
@@ -753,7 +808,7 @@ export async function POST(request) {
 		const audioMixLabels = [];
 
 		// (a) Original Audio (MUTED by default to eliminate copyright)
-		if (!muteOriginalAudio && Number.parseFloat(originalAudioVolume) > 0 && anyOrigAudio) {
+		if (keepOriginalAudio) {
 			const origAudioFilters = [];
 			origAudioFilters.push("aformat=channel_layouts=stereo");
 
@@ -802,6 +857,14 @@ export async function POST(request) {
 			);
 			audioMixLabels.push("[abottom]");
 		}
+
+		resolvedOverlayEntries.forEach((ov, oIdx) => {
+			if (!ov.hasAudio) return;
+			filters.push(
+				`[${ov.inputIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${targetDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=0.80[aov_${oIdx}]`,
+			);
+			audioMixLabels.push(`[aov_${oIdx}]`);
+		});
 
 		// (c) Voiceover Track: Per-Clip Synced Concat OR Single Full-Length Track
 		// Matches voice speed to videoSpeed (> 1.0x when effectiveSpeed > 1.0) without rushing ahead or dragging slow.

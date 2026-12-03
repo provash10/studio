@@ -60,6 +60,7 @@ export default function CapCutMediaLibrary({
 	onUpdateTimelineClipDuration,
 	onDeleteMediaItem,
 	onUseAsBottomMedia,
+	onAddOverlayFromMedia,
 	uploadedVideo,
 	videoTitle,
 	duration,
@@ -603,7 +604,9 @@ export default function CapCutMediaLibrary({
 												{mediaItems.map((item) => (
 													<div
 														key={item.id}
-														className="relative rounded-md overflow-hidden bg-[#1c1d22] border border-[#00e5ff]/55 aspect-[4/3] flex flex-col justify-between p-1.5 group shadow-md transition-all hover:border-[#00e5ff]"
+														onClick={() => onAddClipToTimeline && onAddClipToTimeline(item)}
+														className="relative rounded-md overflow-hidden bg-[#1c1d22] border border-[#00e5ff]/55 aspect-[4/3] flex flex-col justify-between p-1.5 group shadow-md transition-all hover:border-[#00e5ff] cursor-pointer"
+														title="ক্লিক করে Short/Long-এ যোগ করুন"
 													>
 														<div className="flex items-center justify-between z-10">
 															<span className={`text-[8.5px] font-bold px-1.5 py-0.2 rounded ${
@@ -622,7 +625,7 @@ export default function CapCutMediaLibrary({
 																		if (onDeleteMediaItem) onDeleteMediaItem(item.id);
 																	}}
 																	className="p-1 bg-red-600/85 hover:bg-red-500 text-white rounded transition-colors shadow-sm cursor-pointer z-20"
-																	title="মিডিয়া বিন থেকে মুছুন"
+																	title="মিডিয়া বিন থেকে স্থায়ীভাবে মুছুন"
 																>
 																	<Trash2 className="w-2.5 h-2.5" />
 																</button>
@@ -637,8 +640,8 @@ export default function CapCutMediaLibrary({
 															)}
 														</div>
 
-														{/* Hover Actions: + Add Clip to Short | Use as Bottom 20% | Delete */}
-														<div className="absolute inset-0 bg-black/80 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 z-10 p-1.5">
+														{/* Hover Actions: + Add to Short/Long | + Overlay Above | 20% Split */}
+														<div className="absolute inset-0 bg-black/82 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 z-10 p-1.5">
 															<button
 																type="button"
 																onClick={(e) => {
@@ -648,18 +651,31 @@ export default function CapCutMediaLibrary({
 																className="w-full py-1 px-1 bg-[#00e5ff] hover:bg-[#33ebff] text-black text-[9px] font-extrabold rounded flex items-center justify-center gap-1 cursor-pointer shadow"
 															>
 																<Plus className="w-2.5 h-2.5" />
-																<span>Add to Short</span>
+																<span>Add Short/Long</span>
 															</button>
+															{onAddOverlayFromMedia && (
+																<button
+																	type="button"
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		onAddOverlayFromMedia(item);
+																	}}
+																	className="w-full py-0.5 px-1 bg-fuchsia-600/30 hover:bg-fuchsia-600/50 text-fuchsia-200 border border-fuchsia-400/50 text-[8.5px] font-bold rounded flex items-center justify-center gap-1 cursor-pointer"
+																	title="ভিডিওর পর্দার ওপরে লেয়ার হিসেবে বসান"
+																>
+																	<span>🎭 + Overlay উপরে</span>
+																</button>
+															)}
 															{onUseAsBottomMedia && (
 																<button
 																	type="button"
 																	onClick={(e) => {
 																		e.stopPropagation();
-																		onUseAsBottomMedia(item);
+																		onUseAsBottomMedia(item, "bottom");
 																	}}
 																	className="w-full py-0.5 px-1 bg-[#1e2636] hover:bg-[#2a364d] text-[#00e5ff] border border-[#00e5ff]/40 text-[8.5px] font-bold rounded flex items-center justify-center gap-1 cursor-pointer"
 																>
-																	<span>⬇ Bottom 20%</span>
+																	<span>📐 20% Split-এ নিন</span>
 																</button>
 															)}
 														</div>
@@ -767,13 +783,13 @@ export default function CapCutMediaLibrary({
 										)}
 									</div>
 
-									{/* Multi-Clip Active Short Sequence Strip */}
-									{timelineClips.length > 0 && (
+									{/* Multi-Clip Active Short/Long Sequence Strip */}
+									{timelineClips.length > 0 ? (
 										<div className="mt-2 pt-2 border-t border-[#212328] shrink-0 flex flex-col gap-1.5">
 											<div className="flex items-center justify-between text-[10px]">
 												<span className="font-bold text-[#00e5ff] flex items-center gap-1">
 													<Layers className="w-3 h-3" />
-													<span>Short-এ যুক্ত ক্লিপ ({timelineClips.length}টি)</span>
+													<span>Short/Long-এ যুক্ত ক্লিপ ({timelineClips.length}টি)</span>
 												</span>
 												<span className="font-mono text-slate-300">
 													মোট {timelineClips.reduce((s, c) => s + (Number(c.duration) || 4), 0).toFixed(1)}s
@@ -838,7 +854,7 @@ export default function CapCutMediaLibrary({
 																type="button"
 																onClick={() => onRemoveTimelineClip && onRemoveTimelineClip(tc.clipId)}
 																className="px-1 rounded bg-[#2c151a] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer"
-																title="সিকোয়েন্স থেকে সরান"
+																title="Short/Long থেকে সরান (বিনে থেকে যাবে)"
 															>
 																✕
 															</button>
@@ -847,7 +863,11 @@ export default function CapCutMediaLibrary({
 												))}
 											</div>
 										</div>
-									)}
+									) : mediaItems.length > 0 ? (
+										<div className="mt-2 pt-2 border-t border-[#212328] shrink-0 text-[10px] text-slate-400 bg-[#12151c] p-2 rounded border border-dashed border-[#2a3040] text-center">
+											👆 উপরের যেকোনো ভিডিও বা ছবিতে <span className="text-[#00e5ff] font-bold">ক্লিক</span> করে Short/Long-এ যুক্ত করুন
+										</div>
+									) : null}
 
 								</div>
 							</div>
