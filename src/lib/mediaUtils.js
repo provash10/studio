@@ -42,20 +42,3 @@ export async function uploadMultipleAssets(input) {
 export function sumTimelineDuration(clips = []) {
 	return clips.reduce((sum, c) => sum + Math.max(0.5, Number(c.duration) || 4), 0);
 }
-
-export function createOverlayLayerItem(asset) {
-	return {
-		id: `ov_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-		filename: asset.filename,
-		url: asset.url,
-		type: asset.type || "image",
-		title: asset.title || asset.filename,
-		x: 50,
-		y: 50,
-		scale: 55,
-		heightPct: null,
-		fit: "contain",
-		opacity: 100,
-		mute: true,
-	};
-}

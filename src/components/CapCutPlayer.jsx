@@ -30,11 +30,11 @@ export default function CapCutPlayer({
 	contrast = 1.05,
 	saturation = 1.08,
 	muteOriginalAudio = true,
-	videoScale = 100,
+	videoScale = 94,
 	setVideoScale,
 	videoPosition = { x: 0, y: 0 },
 	setVideoPosition,
-	defaultVideoScale = 100,
+	defaultVideoScale = 94,
 	textOverlay = "",
 	showTextOverlay = false,
 	textPosition = { x: 50, y: 12 },
@@ -77,20 +77,11 @@ export default function CapCutPlayer({
 	setPreviewMode,
 	onExport,
 	category = "main",
-	bottomMedia = { enabled: false, position: "bottom", url: null, type: "image", mute: true },
+	bottomMedia = { enabled: false, url: null, type: "image", mute: true },
 	timelineClips = [],
-	overlayLayers = [],
-	selectedOverlayId = null,
-	onSelectOverlayLayer,
-	onUpdateOverlayLayer,
-	onRemoveOverlayLayer,
-	onMoveOverlayLayer,
-	onClearOverlayLayers,
-	onClearBottomMedia,
 }) {
 	const videoRef = useRef(null);
 	const bottomVideoRef = useRef(null);
-	const overlayVideoRefs = useRef({});
 	const voiceAudioRef = useRef(null);
 	const bgmAudioRef = useRef(null);
 	const canvasRef = useRef(null);
@@ -106,12 +97,6 @@ export default function CapCutPlayer({
 	const interactionRef = useRef(null);
 	const [activeClipIndex, setActiveClipIndex] = useState(0);
 	const imageLocalTimeRef = useRef(0);
-	const [internalSelectedOverlayId, setInternalSelectedOverlayId] = useState(null);
-	const activeSelectedOverlayId = onSelectOverlayLayer ? selectedOverlayId : internalSelectedOverlayId;
-	const selectOverlay = (id) => {
-		if (onSelectOverlayLayer) onSelectOverlayLayer(id);
-		else setInternalSelectedOverlayId(id);
-	};
 
 	// Drag event handlers for positioning text overlay
 	const handleTextMouseDown = (e) => {
@@ -215,7 +200,6 @@ export default function CapCutPlayer({
 
 	const isCopyrightFreeActive = previewMode === "copyright_free" && Boolean(processedVideoUrl);
 	const hasBottomSlot = Boolean(bottomMedia?.enabled && bottomMedia?.url && !isCopyrightFreeActive);
-	const splitAtTop = hasBottomSlot && bottomMedia?.position === "top";
 	const isMultiSequence =
 		!isCopyrightFreeActive &&
 		Array.isArray(timelineClips) &&
@@ -328,7 +312,7 @@ export default function CapCutPlayer({
 			}
 		}
 
-		// 3. Synchronized Bottom/Top 20% Media Video + Floating Overlay Videos
+		// 3. Synchronized Bottom 20% Media Video (if enabled)
 		if (bottomVideoRef.current && hasBottomSlot && bottomMedia?.type === "video") {
 			if (shouldPlay) {
 				bottomVideoRef.current.muted = bottomMedia?.mute !== false;
@@ -337,115 +321,6 @@ export default function CapCutPlayer({
 				bottomVideoRef.current.pause();
 			}
 		}
-		if (Array.isArray(overlayLayers)) {
-			overlayLayers.forEach((ov) => {
-				const el = overlayVideoRefs.current[ov.id];
-				if (!el) return;
-				if (shouldPlay) {
-					el.muted = ov.mute !== false;
-					el.play().catch(() => {});
-				} else {
-					el.pause();
-				}
-			});
-		}
-	};
-
-	const startOverlayDrag = (layer, e) => {
-		if (!canvasRef.current || !onUpdateOverlayLayer) return;
-		e.stopPropagation();
-		e.preventDefault();
-		selectOverlay(layer.id);
-		const pt0 = getClientXY(e);
-		const startX = Number(layer.x) ?? 50;
-		const startY = Number(layer.y) ?? 50;
-		const onMove = (ev) => {
-			if (!canvasRef.current) return;
-			const pt = getClientXY(ev);
-			const rect = canvasRef.current.getBoundingClientRect();
-			const nx = Math.max(0, Math.min(100, Number((startX + ((pt.x - pt0.x) / Math.max(1, rect.width)) * 100).toFixed(1))));
-			const ny = Math.max(0, Math.min(100, Number((startY + ((pt.y - pt0.y) / Math.max(1, rect.height)) * 100).toFixed(1))));
-			onUpdateOverlayLayer(layer.id, { x: nx, y: ny });
-		};
-		const onEnd = () => {
-			window.removeEventListener("mousemove", onMove);
-			window.removeEventListener("mouseup", onEnd);
-			window.removeEventListener("touchmove", onMove);
-			window.removeEventListener("touchend", onEnd);
-		};
-		window.addEventListener("mousemove", onMove);
-		window.addEventListener("mouseup", onEnd);
-		window.addEventListener("touchmove", onMove, { passive: true });
-		window.addEventListener("touchend", onEnd);
-	};
-
-	const startOverlayResize = (layer, e, corner = "se") => {
-		if (!canvasRef.current || !onUpdateOverlayLayer) return;
-		e.stopPropagation();
-		e.preventDefault();
-		selectOverlay(layer.id);
-		const pt0 = getClientXY(e);
-		const startScale = Math.max(10, Math.min(150, Number(layer.scale) || 55));
-		const xSign = corner.includes("w") ? -1 : 1;
-		const ySign = corner.includes("n") ? -1 : 1;
-		const onMove = (ev) => {
-			if (!canvasRef.current) return;
-			const pt = getClientXY(ev);
-			const rect = canvasRef.current.getBoundingClientRect();
-			const dxPct = (((pt.x - pt0.x) * xSign) / Math.max(1, rect.width)) * 160;
-			const dyPct = (((pt.y - pt0.y) * ySign) / Math.max(1, rect.height)) * 120;
-			const delta = Math.abs(dxPct) >= Math.abs(dyPct) ? dxPct : dyPct;
-			const nextScale = Math.max(10, Math.min(150, Math.round(startScale + delta)));
-			onUpdateOverlayLayer(layer.id, { scale: nextScale, heightPct: null, fit: "contain" });
-		};
-		const onEnd = () => {
-			window.removeEventListener("mousemove", onMove);
-			window.removeEventListener("mouseup", onEnd);
-			window.removeEventListener("touchmove", onMove);
-			window.removeEventListener("touchend", onEnd);
-		};
-		window.addEventListener("mousemove", onMove);
-		window.addEventListener("mouseup", onEnd);
-		window.addEventListener("touchmove", onMove, { passive: true });
-		window.addEventListener("touchend", onEnd);
-	};
-
-	const renderSplitSlot = () => {
-		if (!hasBottomSlot) return null;
-		return (
-			<div
-				className={`relative z-[19] w-full h-[20%] bg-black overflow-hidden shrink-0 group ${
-					splitAtTop ? "border-b border-white/25" : "border-t border-white/25"
-				}`}
-			>
-				{bottomMedia.type === "video" ? (
-					<video
-						ref={bottomVideoRef}
-						src={bottomMedia.url}
-						muted={bottomMedia.mute !== false}
-						loop
-						playsInline
-						className="w-full h-full object-cover"
-					/>
-				) : (
-					<img src={bottomMedia.url} alt="20% Split Media" className="w-full h-full object-cover" />
-				)}
-				{onClearBottomMedia && (
-					<button
-						type="button"
-						onMouseDown={(e) => e.stopPropagation()}
-						onClick={(e) => {
-							e.stopPropagation();
-							onClearBottomMedia();
-						}}
-						className="absolute top-1 right-1 z-20 px-1.5 py-0.5 rounded bg-rose-600/90 hover:bg-rose-500 text-white text-[9px] font-bold shadow cursor-pointer"
-						title="20% স্প্লিট রিমুভ করুন"
-					>
-						✕
-					</button>
-				)}
-			</div>
-		);
 	};
 
 	// Reset sequence index cleanly if clip list shrinks or empties
@@ -817,17 +692,6 @@ export default function CapCutPlayer({
 							)}
 						</div>
 					)}
-
-					{!isCopyrightFreeActive && Array.isArray(overlayLayers) && overlayLayers.length > 0 && onClearOverlayLayers && (
-						<button
-							type="button"
-							onClick={onClearOverlayLayers}
-							className="ml-1 px-2 py-0.5 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/50 text-[9.5px] font-bold cursor-pointer transition-colors shrink-0"
-							title="পর্দার সব ভাসমান ওভারলে এক ক্লিকে মুছুন"
-						>
-							✕ Clear Overlays ({overlayLayers.length})
-						</button>
-					)}
 				</div>
 
 				{/* Primary Action Buttons */}
@@ -876,21 +740,17 @@ export default function CapCutPlayer({
 			{/* Center Viewport (Clips outer workspace cleanly while allowing CapCut unclipped video spillover + dim mask inside) */}
 			<div
 				ref={viewportRef}
-				onMouseDown={() => selectOverlay(null)}
 				onMouseEnter={() => setIsHoveringCanvas(true)}
 				onMouseLeave={() => setIsHoveringCanvas(false)}
 				className="flex-1 relative flex items-center justify-center p-3 bg-[#0c0d10] overflow-hidden"
 			>
 				<div
 					ref={canvasRef}
-					onMouseDown={() => selectOverlay(null)}
 					onDoubleClick={() => {
 						if (activeVideoSrc && !isCopyrightFreeActive) resetVideoFraming();
 					}}
 					className={`relative bg-black flex flex-col items-center justify-center shadow-2xl transition-all duration-200 border border-[#232429] mx-auto ${
-						!isCopyrightFreeActive && !hasBottomSlot && (activeVideoSrc || overlayLayers.length > 0)
-							? "overflow-visible"
-							: "overflow-hidden"
+						activeVideoSrc && !isCopyrightFreeActive && !hasBottomSlot ? "overflow-visible" : "overflow-hidden"
 					}`}
 					style={{
 						aspectRatio:
@@ -922,7 +782,6 @@ export default function CapCutPlayer({
 						width: "100%",
 					}}
 				>
-					{splitAtTop && renderSplitSlot()}
 					<div className={`relative w-full ${hasBottomSlot ? "h-[80%] overflow-hidden" : "h-full"} flex items-center justify-center`}>
 					{/* The Solid Black Base Layer (black.jpg) */}
 					{blackBgLayer && !isCopyrightFreeActive && (
@@ -1225,7 +1084,7 @@ export default function CapCutPlayer({
 							</button>
 						)}
 					</>
-					) : overlayLayers.length === 0 ? (
+					) : (
 						<div className="relative z-10 flex flex-col items-center justify-center text-slate-400 gap-2 p-6 text-center">
 							<Film className="w-9 h-9 text-slate-500" />
 							<p className="text-xs font-semibold text-slate-300">
@@ -1235,7 +1094,7 @@ export default function CapCutPlayer({
 								বামে &ldquo;+ Import&rdquo; ক্লিক করে ভিডিও সিলেক্ট করুন
 							</p>
 						</div>
-					) : null}
+					)}
 
 					{/* Banner when Rendered Video is Active */}
 					{isCopyrightFreeActive && (
@@ -1433,167 +1292,27 @@ export default function CapCutPlayer({
 					)}
 					</div>
 
-					{/* Clean CapCut-Style Overlay Layers (Uncluttered by default; click any item to drag, resize, layer, preset or delete) */}
-					{!isCopyrightFreeActive && Array.isArray(overlayLayers) && overlayLayers.map((layer, lIdx) => {
-						const isSelected = activeSelectedOverlayId === layer.id;
-						const isTopMost = lIdx === overlayLayers.length - 1;
-						const curY = Number(layer.y) ?? 50;
-						const showToolbarBelow = curY < 22;
-						const hasCustomH = Boolean(layer.heightPct);
-						return (
-							<div
-								key={layer.id}
-								onMouseDown={(e) => startOverlayDrag(layer, e)}
-								onTouchStart={(e) => startOverlayDrag(layer, e)}
-								style={{
-									position: "absolute",
-									left: `${Number(layer.x) ?? 50}%`,
-									top: `${curY}%`,
-									width: `${Math.max(10, Math.min(150, Number(layer.scale) || 55))}%`,
-									height: hasCustomH ? `${Math.max(10, Math.min(100, Number(layer.heightPct)))}%` : "auto",
-									opacity: (layer.opacity ?? 100) / 100,
-									transform: "translate(-50%, -50%)",
-									zIndex: 27 + lIdx,
-								}}
-								className={`cursor-grab active:cursor-grabbing select-none overflow-visible ${
-									isSelected
-										? "ring-2 ring-[#00e5ff] shadow-2xl"
-										: "hover:ring-1 hover:ring-dashed hover:ring-[#00e5ff]/75"
-								}`}
-							>
-								<div className={`w-full ${hasCustomH ? "h-full" : "h-auto"} overflow-hidden rounded-[2px]`}>
-									{layer.type === "video" ? (
-										<video
-											ref={(el) => {
-												if (el) overlayVideoRefs.current[layer.id] = el;
-												else delete overlayVideoRefs.current[layer.id];
-											}}
-											src={layer.url}
-											muted={layer.mute !== false}
-											loop
-											playsInline
-											className={`w-full ${hasCustomH ? `h-full ${layer.fit === "cover" ? "object-cover" : "object-contain"}` : "h-auto"} block pointer-events-none`}
-										/>
-									) : (
-										<img
-											src={layer.url}
-											alt={layer.title || "Overlay"}
-											className={`w-full ${hasCustomH ? `h-full ${layer.fit === "cover" ? "object-cover" : "object-contain"}` : "h-auto"} block pointer-events-none`}
-										/>
-									)}
-								</div>
-
-								{isSelected && (
-									<>
-										{/* Floating Quick-Control Pill OUTSIDE the selected box so the picture stays unobstructed */}
-										<div
-											onMouseDown={(e) => e.stopPropagation()}
-											onTouchStart={(e) => e.stopPropagation()}
-											style={showToolbarBelow ? { top: "calc(100% + 6px)" } : { bottom: "calc(100% + 6px)" }}
-											className="absolute left-1/2 -translate-x-1/2 z-50 bg-[#0d1016]/95 border border-[#00e5ff]/70 rounded-full px-1.5 py-0.5 shadow-xl flex items-center gap-0.5 whitespace-nowrap backdrop-blur-md"
-										>
-											{overlayLayers.length > 1 && onMoveOverlayLayer && (
-												<>
-													<button
-														type="button"
-														disabled={isTopMost}
-														onClick={() => onMoveOverlayLayer(layer.id, 1)}
-														className="px-1.5 py-0.5 rounded-full hover:bg-fuchsia-600/80 text-white disabled:opacity-30 text-[8.5px] font-bold cursor-pointer"
-														title="ওপরে আনুন"
-													>
-														▲
-													</button>
-													<button
-														type="button"
-														disabled={lIdx === 0}
-														onClick={() => onMoveOverlayLayer(layer.id, -1)}
-														className="px-1.5 py-0.5 rounded-full hover:bg-slate-600 text-white disabled:opacity-30 text-[8.5px] font-bold cursor-pointer"
-														title="নিচে পাঠান"
-													>
-														▼
-													</button>
-												</>
-											)}
-											{onUpdateOverlayLayer && (
-												<>
-													<button
-														type="button"
-														onClick={() => onUpdateOverlayLayer(layer.id, { x: 50, y: 50, scale: 100, heightPct: 100, fit: "cover" })}
-														className="px-1.5 py-0.5 rounded-full hover:bg-[#00e5ff] hover:text-black text-[#00e5ff] text-[8.5px] font-bold cursor-pointer"
-														title="পুরো ১০০% পর্দা জুড়ে দিন"
-													>
-														100%
-													</button>
-													<button
-														type="button"
-														onClick={() => onUpdateOverlayLayer(layer.id, { x: 50, y: 10, scale: 100, heightPct: 20, fit: "cover" })}
-														className="px-1.5 py-0.5 rounded-full hover:bg-slate-700 text-slate-200 text-[8.5px] font-bold cursor-pointer"
-														title="উপরে ২০% অংশে বসান"
-													>
-														Top20
-													</button>
-													<button
-														type="button"
-														onClick={() => onUpdateOverlayLayer(layer.id, { x: 50, y: 90, scale: 100, heightPct: 20, fit: "cover" })}
-														className="px-1.5 py-0.5 rounded-full hover:bg-slate-700 text-slate-200 text-[8.5px] font-bold cursor-pointer"
-														title="নিচে ২০% অংশে বসান"
-													>
-														Bot20
-													</button>
-													<button
-														type="button"
-														onClick={() => onUpdateOverlayLayer(layer.id, { x: 50, y: 50, scale: 55, heightPct: null, fit: "contain" })}
-														className="px-1.5 py-0.5 rounded-full hover:bg-slate-700 text-slate-300 text-[8.5px] font-bold cursor-pointer"
-														title="ফ্রি সাইজে ফিরুন"
-													>
-														Free
-													</button>
-												</>
-											)}
-											{onRemoveOverlayLayer && (
-												<button
-													type="button"
-													onClick={() => onRemoveOverlayLayer(layer.id)}
-													className="px-1.5 py-0.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[8.5px] font-bold cursor-pointer ml-0.5"
-													title="রিমুভ করুন"
-												>
-													✕
-												</button>
-											)}
-										</div>
-
-										{/* 4 CapCut-Style Corner Resize Handles */}
-										{onUpdateOverlayLayer && (
-											<>
-												<div
-													onMouseDown={(e) => startOverlayResize(layer, e, "nw")}
-													onTouchStart={(e) => startOverlayResize(layer, e, "nw")}
-													className="absolute -top-1.5 -left-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nwse-resize"
-												/>
-												<div
-													onMouseDown={(e) => startOverlayResize(layer, e, "ne")}
-													onTouchStart={(e) => startOverlayResize(layer, e, "ne")}
-													className="absolute -top-1.5 -right-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nesw-resize"
-												/>
-												<div
-													onMouseDown={(e) => startOverlayResize(layer, e, "sw")}
-													onTouchStart={(e) => startOverlayResize(layer, e, "sw")}
-													className="absolute -bottom-1.5 -left-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nesw-resize"
-												/>
-												<div
-													onMouseDown={(e) => startOverlayResize(layer, e, "se")}
-													onTouchStart={(e) => startOverlayResize(layer, e, "se")}
-													className="absolute -bottom-1.5 -right-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nwse-resize"
-												/>
-											</>
-										)}
-									</>
-								)}
-							</div>
-						);
-					})}
-
-					{!splitAtTop && renderSplitSlot()}
+					{/* Bottom 20% Media Slot (Live Video Loop or Image Overlay) */}
+					{hasBottomSlot && (
+						<div className="relative z-[19] w-full h-[20%] bg-black border-t border-white/25 overflow-hidden shrink-0">
+							{bottomMedia.type === "video" ? (
+								<video
+									ref={bottomVideoRef}
+									src={bottomMedia.url}
+									muted={bottomMedia.mute !== false}
+									loop
+									playsInline
+									className="w-full h-full object-cover"
+								/>
+							) : (
+								<img
+									src={bottomMedia.url}
+									alt="Bottom 20% Media"
+									className="w-full h-full object-cover"
+								/>
+							)}
+						</div>
+					)}
 				</div>
 			</div>
 
