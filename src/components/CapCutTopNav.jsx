@@ -13,6 +13,7 @@ import {
 	Command,
 	LayoutGrid,
 	FolderOpen,
+	Info,
 } from "lucide-react";
 
 export default function CapCutTopNav({
@@ -29,7 +30,9 @@ export default function CapCutTopNav({
 	onOpenFolder = () => {},
 }) {
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
+	const [isInfoOpen, setIsInfoOpen] = useState(false);
 	const menuRef = useRef(null);
+	const infoRef = useRef(null);
 	const pathname = usePathname();
 
 	useEffect(() => {
@@ -37,10 +40,93 @@ export default function CapCutTopNav({
 			if (menuRef.current && !menuRef.current.contains(e.target)) {
 				setIsMenuOpen(false);
 			}
+			if (infoRef.current && !infoRef.current.contains(e.target)) {
+				setIsInfoOpen(false);
+			}
 		};
 		document.addEventListener("mousedown", handleClickOutside);
 		return () => document.removeEventListener("mousedown", handleClickOutside);
 	}, []);
+
+	const PAGE_GUIDES = {
+		autoClipper: {
+			title: "✂️ Auto Clipper — এই পেজে কী কী কাজ হয়",
+			bullets: [
+				"লং ভিডিও থেকে AI দিয়ে গুরুত্বপূর্ণ অংশ খুঁজে 1 Long (16:9) অথবা 3-5 Shorts (9:16) বানায়।",
+				"94% ব্ল্যাক ফ্রেম, মিরর, কালার ফিল্টার ও প্রতি 2.50s অন্তর ইনভিজিবল কাট দিয়ে কপিরাইট রোধ করে।",
+				"চরিত্রের সংলাপ (প্রতি চরিত্রের আলাদা কণ্ঠ) বা একক ন্যারেটর দিয়ে সিন-বাই-সিন ভয়েস দেয় (নীরব সিনে ভয়েস দেয় না)।",
+				"Original Voice, AI Voice ও Caption ডিফল্ট OFF থাকে—প্রয়োজনমতো অন করে 1.05x–1.15x স্পিডে রেন্ডার করা যায়।",
+				"প্লেয়ারে মাউস দিয়ে CapCut-স্টাইল জুম/প্যান ও চাইলে 80% Main + 20% Bottom ভিডিও/ছবি যোগ করা যায়।",
+				"সব ফাইনাল ভিডিও Documents\\Studio ফোল্ডারে সেভ হয়।",
+			],
+		},
+		sports: {
+			title: "⚽ Sports — এই পেজে কী কী কাজ হয়",
+			bullets: [
+				"লং ম্যাচ থেকে দর্শক/অ্যাকশন স্পাইক দেখে 30–35s হাইলাইট ক্লিপ (9:16 বা 16:9) ও গোল মুহূর্ত খুঁজে বের করে।",
+				"OpenCV + YOLOv8 দিয়ে প্রতি সেকেন্ডে ফুটবলের ওপর সার্কেল, গতিপথের অ্যারো ও খেলোয়াড়ের নিচে/উপরে আইকন আঁকে।",
+				"গোল হলে আনন্দ-উদযাপনের ট্রফি, বল, স্টার ও কনফেটি আইকন দেখায় এবং 0.50x স্লো-মোশন রিপ্লে জুড়ে ভিডিও ~40s করে।",
+				"লেখা সোজা রাখতে মিরর বন্ধ রেখে 2.50s কাট, 1.06x+ স্পিড, ভয়েস, ক্যাপশন ও 80% Main + 20% Bottom অপশন ব্যবহার করা যায়।",
+				"সব Sports ভিডিও আলাদাভাবে Documents\\Studio\\Sports ফোল্ডারে সেভ হয়।",
+			],
+		},
+		asmr: {
+			title: "🎧 ASMR — এই পেজে কী কী কাজ হয়",
+			bullets: [
+				"ASMR ও রিল্যাক্সিং ক্লিপে 94% ফ্রেম, মিরর, কালার গ্রেডিং, 2.50s কাট ও মেটাডেটা ক্লিন যুক্ত করে।",
+				"অরিজিনাল সাউন্ড, AI ভয়েস ও ক্যাপশন ডিফল্ট OFF থাকে—আপনার ইচ্ছামতো অন/অফ করে মিক্স করা যায়।",
+				"প্লেয়ারে মাউস দিয়ে চারপাশে জুম/প্যান এবং 80% Main + 20% Bottom ভিডিও/ছবি স্প্লিট করা যায়।",
+				"ফাইনাল ভিডিও Documents\\Studio ফোল্ডারে সেভ হয়।",
+			],
+		},
+		magic: {
+			title: "🪄 Magic — এই পেজে কী কী কাজ হয়",
+			bullets: [
+				"মূল ভিডিওর অরিজিনাল কোয়ালিটি ও সাউন্ড ধরে রেখে এডিট করে।",
+				"ভিডিওর শেষ অংশে Subscribe/Like/Share CTA ও শেষে Magic Outro ক্লিপ যুক্ত করে।",
+				"প্লেয়ারে মাউস দিয়ে জুম/প্যান ও চাইলে 80% Main + 20% Bottom অপশন অন করে নিচে ছবি/ভিডিও বসানো যায়।",
+				"ফাইনাল ভিডিও Documents\\Studio ফোল্ডারে সেভ হয়।",
+			],
+		},
+		gifStudio: {
+			title: "✨ GIF Studio — এই পেজে কী কী কাজ হয়",
+			bullets: [
+				"ছবি আপলোড করে Canvas 2D ইফেক্ট, আলোর রশ্মি ও টেক্সট ওভারলে দেওয়া যায়।",
+				"কমেন্ট ও সোশ্যাল পোস্টের জন্য অ্যানিমেটেড GIF ও ছোট লুপ তৈরি করে।",
+			],
+		},
+		community: {
+			title: "🖼️ Community GIF — এই পেজে কী কী কাজ হয়",
+			bullets: [
+				"প্রিসেট বা নিজের ছবি/ভিডিওতে ব্যানার, ব্লিঙ্ক ইফেক্ট ও অরা ওভারলে বসানো যায়।",
+				"দ্রুত রিয়েকশন GIF তৈরি করে ডাউনলোড বা ব্যবহার করা যায়।",
+			],
+		},
+		main: {
+			title: "🎬 Main Menu — এই পেজে কী কী কাজ হয়",
+			bullets: [
+				"সিঙ্গেল বা Batch ভিডিওতে 94% ফ্রেম, মিরর, কালার গ্রেডিং, 2.50s কাট ও 1.06x+ স্পিড দিয়ে কপিরাইট-ফ্রি করে।",
+				"Original Voice, AI Voice (সিন-বাই-সিন সংলাপ/ন্যারেটর) ও Caption (Auto/Manual) ডিফল্ট OFF থাকে—ইচ্ছামতো অন করা যায়।",
+				"প্লেয়ারে মাউস দিয়ে CapCut-স্টাইল জুম ও ড্র্যাগ করে ফোকাস ঠিক করা যায়।",
+				"চাইলে 80% Main + 20% Bottom চালু করে নিচে অন্য ভিডিও বা ছবি বসানো যায়।",
+				"সব ফাইনাল ভিডিও Documents\\Studio ফোল্ডারে সেভ হয়।",
+			],
+		},
+	};
+
+	const activeGuide = pathname?.startsWith("/auto-clipper") || pathname?.startsWith("/long")
+		? PAGE_GUIDES.autoClipper
+		: pathname?.startsWith("/sports")
+		? PAGE_GUIDES.sports
+		: pathname?.startsWith("/asmr")
+		? PAGE_GUIDES.asmr
+		: pathname?.startsWith("/magic")
+		? PAGE_GUIDES.magic
+		: pathname?.startsWith("/gif-studio")
+		? PAGE_GUIDES.gifStudio
+		: pathname?.startsWith("/community")
+		? PAGE_GUIDES.community
+		: PAGE_GUIDES.main;
 
 	const menuItems = [
 		{ name: "Main Menu", path: "/", icon: "🎬" },
@@ -120,6 +206,43 @@ export default function CapCutTopNav({
 				<div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono ml-1">
 					<span className="w-2 h-2 rounded-full bg-[#00e5ff] shadow-sm shadow-cyan-400" />
 					<span>Auto saved: 23:02:24</span>
+				</div>
+
+				{/* Page Info Button (Right next to Auto saved, shows bullet-point guide for current page) */}
+				<div className="relative" ref={infoRef}>
+					<button
+						type="button"
+						onClick={() => setIsInfoOpen((prev) => !prev)}
+						className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold border transition-all cursor-pointer ${
+							isInfoOpen
+								? "bg-[#00e5ff]/20 text-[#00e5ff] border-[#00e5ff]/60 shadow-sm"
+								: "bg-[#1a1c23] hover:bg-[#232630] text-slate-300 hover:text-white border-[#2c303c]"
+						}`}
+						title="এই পেজে কী কী কাজ হয় তা দেখুন"
+					>
+						<Info className="w-3 h-3 text-[#00e5ff]" />
+						<span>এই পেজের কাজ</span>
+					</button>
+
+					{isInfoOpen && (
+						<div className="absolute left-0 mt-1.5 w-[350px] bg-[#151821] border border-[#00e5ff]/45 rounded-xl shadow-2xl p-3 z-50 backdrop-blur-md">
+							<div className="flex items-center justify-between pb-2 mb-2 border-b border-[#252a38]">
+								<span className="text-[11.5px] font-bold text-[#00e5ff]">{activeGuide.title}</span>
+								<button
+									type="button"
+									onClick={() => setIsInfoOpen(false)}
+									className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+								>
+									<X className="w-3.5 h-3.5" />
+								</button>
+							</div>
+							<ul className="flex flex-col gap-1.5 text-[10.5px] text-slate-200 leading-relaxed list-disc pl-4">
+								{activeGuide.bullets.map((line, i) => (
+									<li key={i}>{line}</li>
+								))}
+							</ul>
+						</div>
+					)}
 				</div>
 			</div>
 
