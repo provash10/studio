@@ -1,7 +1,7 @@
 "use client";
 
-import CapCutStudioApp from "@/components/CapCutStudioApp";
+import MainMenuPage from "@/app/category/main/page";
 
 export default function HomePage() {
-	return <CapCutStudioApp category="main" />;
+	return <MainMenuPage />;
 }

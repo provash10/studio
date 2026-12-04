@@ -129,7 +129,7 @@ export default function CapCutTopNav({
 		: PAGE_GUIDES.main;
 
 	const menuItems = [
-		{ name: "Main Menu", path: "/", icon: "🎬" },
+		{ name: "Main Menu", path: "/category/main", icon: "🎬" },
 		{ name: "Auto Clipper", path: "/category/auto-clipper", icon: "✂️" },
 		{ name: "Sports", path: "/category/sports", icon: "⚽" },
 		{ name: "ASMR", path: "/category/asmr", icon: "🎧" },
@@ -172,8 +172,8 @@ export default function CapCutTopNav({
 							<div className="flex flex-col p-1 gap-0.5">
 								{menuItems.map((item) => {
 									const isActive =
-										item.path === "/"
-											? pathname === "/"
+										item.path === "/category/main"
+											? pathname === "/" || pathname?.startsWith("/category/main")
 											: pathname?.startsWith(item.path);
 
 									return (
