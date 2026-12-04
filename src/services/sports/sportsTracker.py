@@ -90,80 +90,63 @@ def filter_ball_outliers(raw_balls, max_jump_px):
 
 
 def draw_ball_circle(img, bx, by, r, frame_idx):
-    """Draw animated tactical cyan+gold target ring around the football."""
+    """Draw a sleek, natural, semi-transparent broadcast ring around the football."""
     ix, iy = int(round(bx)), int(round(by))
-    rad = max(14, int(round(r * 1.9)))
-    pulse = int(round(3 * math.sin(frame_idx * 0.28)))
-    outer_r = rad + 6 + pulse
+    rad = max(14, int(round(r * 1.65)))
+    pulse = int(round(2 * math.sin(frame_idx * 0.25)))
+    outer_r = rad + 4 + pulse
 
-    # Shadow ring
-    cv2.circle(img, (ix, iy), outer_r + 2, (0, 0, 0), 3, cv2.LINE_AA)
-    # Bright cyan outer ring + compass ticks
-    cv2.circle(img, (ix, iy), outer_r, (255, 229, 0), 2, cv2.LINE_AA)
-    # Gold inner target ring
-    cv2.circle(img, (ix, iy), rad, (0, 230, 255), 2, cv2.LINE_AA)
-
-    tick = 7
-    for ang_deg in (0, 90, 180, 270):
-        ang = math.radians(ang_deg + (frame_idx * 4) % 360)
-        x1 = int(round(ix + (outer_r - 2) * math.cos(ang)))
-        y1 = int(round(iy + (outer_r - 2) * math.sin(ang)))
-        x2 = int(round(ix + (outer_r + tick) * math.cos(ang)))
-        y2 = int(round(iy + (outer_r + tick) * math.sin(ang)))
-        cv2.line(img, (x1, y1), (x2, y2), (0, 230, 255), 2, cv2.LINE_AA)
+    overlay = img.copy()
+    cv2.circle(overlay, (ix, iy), outer_r, (0, 225, 255), 2, cv2.LINE_AA)
+    cv2.circle(overlay, (ix, iy), rad, (255, 245, 210), 1, cv2.LINE_AA)
+    cv2.addWeighted(overlay, 0.78, img, 0.22, 0, img)
 
 
-def draw_trajectory_arrow(img, smoothed_balls, idx, ball_r):
-    """Draw trailing breadcrumbs + future lookahead trajectory arrow showing where the ball goes."""
-    cur = smoothed_balls[idx]
+def draw_trajectory_arrow(img, mapped_balls, idx, ball_r):
+    """Draw soft fading breadcrumbs + natural lookahead trajectory arrow showing where the ball moves."""
+    cur = mapped_balls[idx]
     if cur is None:
         return
 
-    # 1. Breadcrumb trail from recent frames
+    overlay = img.copy()
     trail_pts = []
-    for k in range(max(0, idx - 14), idx + 1, 2):
-        if smoothed_balls[k] is not None:
-            trail_pts.append((int(round(smoothed_balls[k][0])), int(round(smoothed_balls[k][1]))))
+    for k in range(max(0, idx - 12), idx + 1, 2):
+        if mapped_balls[k] is not None:
+            trail_pts.append((int(round(mapped_balls[k][0])), int(round(mapped_balls[k][1]))))
     for i in range(1, len(trail_pts)):
         alpha = i / float(len(trail_pts))
-        col = (int(255 * alpha), int(220 * alpha), 0)
-        cv2.line(img, trail_pts[i - 1], trail_pts[i], (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.line(img, trail_pts[i - 1], trail_pts[i], col, 2, cv2.LINE_AA)
+        col = (int(220 * alpha), int(235 * alpha), 255)
+        cv2.line(overlay, trail_pts[i - 1], trail_pts[i], col, 2, cv2.LINE_AA)
 
-    # 2. Lookahead target (predict/read true path +5..+10 frames ahead)
     target = None
     for look in (8, 6, 4, 2):
-        if idx + look < len(smoothed_balls) and smoothed_balls[idx + look] is not None:
-            target = smoothed_balls[idx + look]
+        if idx + look < len(mapped_balls) and mapped_balls[idx + look] is not None:
+            target = mapped_balls[idx + look]
             break
 
-    if target is None and idx >= 3 and smoothed_balls[idx - 3] is not None:
-        prev = smoothed_balls[idx - 3]
-        target = (cur[0] + (cur[0] - prev[0]) * 2.2, cur[1] + (cur[1] - prev[1]) * 2.2, cur[2])
+    if target is None and idx >= 3 and mapped_balls[idx - 3] is not None:
+        prev = mapped_balls[idx - 3]
+        target = (cur[0] + (cur[0] - prev[0]) * 2.0, cur[1] + (cur[1] - prev[1]) * 2.0, cur[2])
 
-    if target is None:
-        return
+    if target is not None:
+        dx = target[0] - cur[0]
+        dy = target[1] - cur[1]
+        dist = math.hypot(dx, dy)
+        if dist >= 8.0:
+            ux, uy = dx / dist, dy / dist
+            arrow_len = max(32.0, min(95.0, dist * 1.25))
+            start_offset = max(16.0, ball_r * 1.65 + 6)
+            sx = int(round(cur[0] + ux * start_offset))
+            sy = int(round(cur[1] + uy * start_offset))
+            ex = int(round(cur[0] + ux * (start_offset + arrow_len)))
+            ey = int(round(cur[1] + uy * (start_offset + arrow_len)))
+            cv2.arrowedLine(overlay, (sx, sy), (ex, ey), (0, 230, 255), 2, cv2.LINE_AA, tipLength=0.30)
 
-    dx = target[0] - cur[0]
-    dy = target[1] - cur[1]
-    dist = math.hypot(dx, dy)
-    if dist < 6.0:
-        return
-
-    ux, uy = dx / dist, dy / dist
-    arrow_len = max(36.0, min(115.0, dist * 1.45))
-    start_offset = max(16.0, ball_r * 1.9 + 6)
-    sx = int(round(cur[0] + ux * start_offset))
-    sy = int(round(cur[1] + uy * start_offset))
-    ex = int(round(cur[0] + ux * (start_offset + arrow_len)))
-    ey = int(round(cur[1] + uy * (start_offset + arrow_len)))
-
-    cv2.arrowedLine(img, (sx, sy), (ex, ey), (0, 0, 0), 6, cv2.LINE_AA, tipLength=0.34)
-    cv2.arrowedLine(img, (sx, sy), (ex, ey), (0, 235, 255), 3, cv2.LINE_AA, tipLength=0.34)
+    cv2.addWeighted(overlay, 0.72, img, 0.28, 0, img)
 
 
 def draw_player_markers(img, players, ball, next_ball, frame_idx):
-    """Highlight active ball-carrier player with ground ring + overhead icon badge, plus pass target."""
+    """Highlight ball-carrier cleanly with a natural ground spotlight ring + subtle overhead pointer (no blocky text)."""
     if not players or ball is None:
         return
 
@@ -172,59 +155,43 @@ def draw_player_markers(img, players, ball, next_ball, frame_idx):
     for p in players:
         x1, y1, x2, y2 = p
         px = (x1 + x2) * 0.5
-        pw = max(10.0, x2 - x1)
-        ph = max(20.0, y2 - y1)
+        pw = max(12.0, x2 - x1)
+        ph = max(24.0, y2 - y1)
         foot_y = y2 - ph * 0.08
         body_y = (y1 + y2) * 0.55
-        d_foot = math.hypot(bx - px, by - foot_y)
-        d_body = math.hypot(bx - px, by - body_y)
-        d = min(d_foot, d_body)
+        d = min(math.hypot(bx - px, by - foot_y), math.hypot(bx - px, by - body_y))
         scored.append((d, p, px, pw, ph, y1, y2))
 
     scored.sort(key=lambda t: t[0])
     active_dist, active_p, ax, aw, ah, ay1, ay2 = scored[0]
 
-    # Mark active player within reasonable pitch proximity
-    if active_dist <= max(90.0, ah * 2.1):
-        rx = max(18, int(round(aw * 0.65)))
-        ry = max(7, int(round(aw * 0.24)))
-        cy = int(round(ay2 - 3))
+    if active_dist <= max(110.0, ah * 2.2):
+        rx = max(16, int(round(aw * 0.58)))
+        ry = max(6, int(round(aw * 0.20)))
+        cy = int(round(ay2 - 2))
         cx = int(round(ax))
 
-        # Ground halo ellipse under player's feet
         overlay = img.copy()
         cv2.ellipse(overlay, (cx, cy), (rx, ry), 0, 0, 360, (0, 230, 255), -1, cv2.LINE_AA)
-        cv2.addWeighted(overlay, 0.24, img, 0.76, 0, img)
-        cv2.ellipse(img, (cx, cy), (rx + 2, ry + 1), 0, 0, 360, (0, 0, 0), 3, cv2.LINE_AA)
-        cv2.ellipse(img, (cx, cy), (rx + 2, ry + 1), 0, 0, 360, (0, 230, 255), 2, cv2.LINE_AA)
+        cv2.addWeighted(overlay, 0.22, img, 0.78, 0, img)
+        cv2.ellipse(img, (cx, cy), (rx + 1, ry + 1), 0, 0, 360, (0, 230, 255), 2, cv2.LINE_AA)
 
-        # Floating overhead pointer chevron + icon tag
-        bob = int(round(3 * math.sin(frame_idx * 0.25)))
-        tip_y = max(22, int(round(ay1 - 10 + bob)))
-        pts = np.array([[cx, tip_y], [cx - 8, tip_y - 11], [cx + 8, tip_y - 11]], np.int32)
+        # Clean minimal floating chevron above player (zero blocky ACTIVE text rectangle)
+        bob = int(round(3 * math.sin(frame_idx * 0.24)))
+        tip_y = max(18, int(round(ay1 - 8 + bob)))
+        pts = np.array([[cx, tip_y], [cx - 7, tip_y - 9], [cx + 7, tip_y - 9]], np.int32)
         cv2.fillPoly(img, [pts], (0, 230, 255), cv2.LINE_AA)
-        cv2.polylines(img, [pts], True, (0, 0, 0), 2, cv2.LINE_AA)
 
-        tag = "ACTIVE" if active_dist < max(65.0, ah * 1.1) else "NEAR"
-        (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
-        bx1 = cx - tw // 2 - 6
-        by1 = max(4, tip_y - 30)
-        cv2.rectangle(img, (bx1, by1), (bx1 + tw + 12, by1 + th + 8), (16, 18, 24), -1)
-        cv2.rectangle(img, (bx1, by1), (bx1 + tw + 12, by1 + th + 8), (0, 230, 255), 1)
-        cv2.putText(img, tag, (bx1 + 6, by1 + th + 3), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1, cv2.LINE_AA)
-
-    # Mark next target receiver player if ball arrow points toward someone else
     if next_ball is not None and len(scored) > 1:
         nx, ny, _ = next_ball
         vx, vy = nx - bx, ny - by
-        if math.hypot(vx, vy) > 12:
+        if math.hypot(vx, vy) > 14:
             for d, p2, px2, pw2, ph2, p2y1, p2y2 in scored[1:4]:
                 to_p_x, to_p_y = px2 - bx, (p2y2 - ph2 * 0.1) - by
-                dot = vx * to_p_x + vy * to_p_y
-                if dot > 0 and d <= max(260.0, ah * 3.8):
-                    rx2 = max(15, int(round(pw2 * 0.55)))
-                    ry2 = max(6, int(round(pw2 * 0.2)))
-                    cv2.ellipse(img, (int(round(px2)), int(round(p2y2 - 2))), (rx2, ry2), 0, 0, 360, (255, 229, 0), 2, cv2.LINE_AA)
+                if vx * to_p_x + vy * to_p_y > 0 and d <= max(300.0, ah * 4.0):
+                    rx2 = max(14, int(round(pw2 * 0.50)))
+                    ry2 = max(5, int(round(pw2 * 0.18)))
+                    cv2.ellipse(img, (int(round(px2)), int(round(p2y2 - 2))), (rx2, ry2), 0, 0, 360, (255, 235, 160), 1, cv2.LINE_AA)
                     break
 
 
@@ -283,75 +250,67 @@ def draw_sparkle_star(img, cx, cy, size, color):
     cv2.fillPoly(img, [pts], color, cv2.LINE_AA)
 
 
-def draw_goal_celebration(img, frame_idx, w, h):
-    """Render joyful celebratory icons: animated confetti burst, trophy, soccer ball, sparkles & banner."""
-    # 1. Animated multi-color confetti & twinkling stars around edges and upper stage
+def draw_goal_celebration(img, frame_idx, w, h, stage_top=0, stage_bottom=None):
+    """Render bold, unmistakable GOAL celebration with trophy, soccer ball, sparkles & confetti cleanly outside main pitch."""
+    if stage_bottom is None:
+        stage_bottom = h
     palette = [
-        (0, 230, 255),   # Gold
+        (0, 225, 255),   # Gold
         (255, 229, 0),   # Cyan
-        (140, 255, 90),  # Emerald
-        (180, 90, 255),  # Festive magenta
+        (120, 255, 110), # Emerald
         (255, 255, 255), # White
     ]
+    # Animated confetti & sparkle stars in upper & lower backdrop margins so field view stays unobstructed
+    top_band_h = max(120, stage_top - 20)
     for k in range(18):
         col = palette[k % len(palette)]
-        # Deterministic lively swirling trajectories
-        px = int(((k * 137 + frame_idx * (3 + (k % 4))) % max(60, w - 40)) + 20)
-        py = int(((k * 67 + frame_idx * (4 + (k % 3))) % max(80, int(h * 0.42))) + 18)
+        px = int(((k * 167 + frame_idx * (4 + (k % 3))) % max(80, w - 60)) + 30)
+        py = int(((k * 59 + frame_idx * (5 + (k % 3))) % top_band_h) + 28) if k % 2 == 0 else int(h - 40 - ((k * 47 + frame_idx * 4) % max(90, h - stage_bottom + 80)))
+        py = max(22, min(h - 22, py))
         if k % 3 == 0:
-            star_sz = 6 + int(3 * abs(math.sin(frame_idx * 0.25 + k)))
-            draw_sparkle_star(img, px, py, star_sz, col)
+            draw_sparkle_star(img, px, py, 8 + int(4 * abs(math.sin(frame_idx * 0.25 + k))), col)
         else:
-            ang = frame_idx * 0.18 + k
-            dx = int(round(8 * math.cos(ang)))
-            dy = int(round(5 * math.sin(ang)))
+            ang = frame_idx * 0.2 + k
+            dx = int(round(10 * math.cos(ang)))
+            dy = int(round(6 * math.sin(ang)))
             cv2.line(img, (px - dx, py - dy), (px + dx, py + dy), col, 3, cv2.LINE_AA)
 
-    # 2. Celebratory golden border shimmer
-    pulse_thick = 3 + int(round(2 * abs(math.sin(frame_idx * 0.2))))
-    cv2.rectangle(img, (3, 3), (w - 3, h - 3), (0, 220, 255), pulse_thick)
-
-    # 3. Joyful animated Banner with Trophy + Soccer Ball Icons
-    bounce = int(round(4 * math.sin(frame_idx * 0.35)))
-    bw = min(w - 28, 340)
-    bx = max(14, (w - bw) // 2)
-    by = 52 + bounce
-    bh = 48
+    # Prominent celebratory GOAL!! banner floating cleanly above the action frame
+    bounce = int(round(5 * math.sin(frame_idx * 0.35)))
+    bw = min(w - 80, 440)
+    bx = (w - bw) // 2
+    by = max(110, stage_top - 96) + bounce
+    bh = 68
 
     overlay = img.copy()
-    cv2.rectangle(overlay, (bx, by), (bx + bw, by + bh), (14, 22, 34), -1)
-    cv2.addWeighted(overlay, 0.88, img, 0.12, 0, img)
-    cv2.rectangle(img, (bx, by), (bx + bw, by + bh), (0, 225, 255), 2)
+    cv2.rectangle(overlay, (bx, by), (bx + bw, by + bh), (10, 18, 28), -1)
+    cv2.addWeighted(overlay, 0.85, img, 0.15, 0, img)
+    cv2.rectangle(img, (bx, by), (bx + bw, by + bh), (0, 225, 255), 3)
 
-    draw_vector_ball_icon(img, bx + 26, by + bh // 2, rad=12, frame_idx=frame_idx)
-    draw_vector_trophy(img, bx + bw - 26, by + bh // 2, scale=1.05)
+    draw_vector_ball_icon(img, bx + 42, by + bh // 2, rad=18, frame_idx=frame_idx)
+    draw_vector_trophy(img, bx + bw - 42, by + bh // 2, scale=1.45)
 
-    cv2.putText(img, "GOAL!!  CELEBRATION!", (bx + 48, by + 31), cv2.FONT_HERSHEY_SIMPLEX, 0.68, (0, 235, 255), 2, cv2.LINE_AA)
-    draw_sparkle_star(img, bx - 10, by + 6, 8, (0, 230, 255))
-    draw_sparkle_star(img, bx + bw + 10, by + bh - 6, 8, (255, 229, 0))
+    cv2.putText(img, "GOOOAAAL!!", (bx + 92, by + 44), cv2.FONT_HERSHEY_SIMPLEX, 1.15, (0, 0, 0), 5, cv2.LINE_AA)
+    cv2.putText(img, "GOOOAAAL!!", (bx + 92, by + 44), cv2.FONT_HERSHEY_SIMPLEX, 1.15, (0, 230, 255), 2, cv2.LINE_AA)
 
 
-def draw_hud_badges(img, t_sec, ball_found, is_goal_moment, is_replay, frame_idx=0, replay_label="INSTANT REPLAY 0.5x"):
-    """Draw consistent per-second tactical status, joyful goal celebration icons, and replay watermark."""
+def draw_hud_badges(img, t_sec, ball_found, is_goal_moment, is_replay, frame_idx=0, stage_top=0, stage_bottom=None, replay_label="REPLAY 0.5x"):
+    """Minimal clean broadcast badges (no heavy dark telemetry clutter) + unmistakable GOAL celebration."""
     h, w = img.shape[:2]
-
-    # Top-left live tactical tracker status pill
-    sec_i = int(t_sec)
-    status_txt = f"TRACKING LIVE  {sec_i // 60:02d}:{sec_i % 60:02d}"
-    dot_col = (0, 235, 255) if ball_found else (255, 220, 0)
-    cv2.rectangle(img, (16, 14), (218, 42), (12, 15, 22), -1)
-    cv2.rectangle(img, (16, 14), (218, 42), (0, 229, 255) if not is_replay else (0, 200, 255), 1)
-    cv2.circle(img, (30, 28), 5, dot_col, -1, cv2.LINE_AA)
-    cv2.putText(img, status_txt, (42, 33), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (240, 248, 255), 1, cv2.LINE_AA)
+    if stage_bottom is None:
+        stage_bottom = h
 
     if is_replay:
-        # Broadcast Replay Pill at top-right
-        cv2.rectangle(img, (w - 245, 14), (w - 16, 44), (18, 24, 38), -1)
-        cv2.rectangle(img, (w - 245, 14), (w - 16, 44), (0, 230, 255), 2)
-        cv2.putText(img, replay_label, (w - 232, 34), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (0, 230, 255), 2, cv2.LINE_AA)
+        # Sleek translucent Replay pill right above bottom corner of action frame
+        rx1, ry1 = w - 210, max(24, stage_top + 14)
+        overlay = img.copy()
+        cv2.rectangle(overlay, (rx1, ry1), (w - 22, ry1 + 36), (12, 18, 28), -1)
+        cv2.addWeighted(overlay, 0.78, img, 0.22, 0, img)
+        cv2.rectangle(img, (rx1, ry1), (w - 22, ry1 + 36), (0, 225, 255), 2)
+        cv2.putText(img, replay_label, (rx1 + 16, ry1 + 25), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (0, 230, 255), 2, cv2.LINE_AA)
 
     if is_goal_moment:
-        draw_goal_celebration(img, frame_idx, w, h)
+        draw_goal_celebration(img, frame_idx, w, h, stage_top=stage_top, stage_bottom=stage_bottom)
 
 
 def process_sports_clip(args):
@@ -458,70 +417,126 @@ def process_sports_clip(args):
         goal_local_sec = max(2.0, min((n / src_fps) - 0.5, goal_local_sec))
 
     # Output frame dimensions: for 9:16 keep crisp vertical crop tracking the ball!
+    # Output frame dimensions: for 9:16 use wide ball-centered pitch window (no excessive zoom) + blurred backdrop!
     is_vertical = args.aspect == "9:16"
     if is_vertical:
-        crop_h = src_h - (src_h % 2)
-        crop_w = int(round(crop_h * (9.0 / 16.0)))
-        crop_w -= crop_w % 2
-        if crop_w > src_w:
-            crop_w = src_w - (src_w % 2)
         out_w, out_h = 1080, 1920
+        crop_h = src_h - (src_h % 2)
+        if (src_w / float(max(1, src_h))) > 0.85:
+            # Show ~90% of height as horizontal aspect width (~972x1080 on 1080p) so pitch, players & goalposts stay visible!
+            crop_w = min(src_w - (src_w % 2), int(round(crop_h * 0.90)))
+            crop_w -= crop_w % 2
+            stage_w = out_w
+            stage_h = int(round(out_w * (crop_h / float(max(1, crop_w)))))
+            stage_h = min(out_h, stage_h - (stage_h % 2))
+        else:
+            crop_w = min(src_w - (src_w % 2), int(round(crop_h * (9.0 / 16.0))))
+            crop_w -= crop_w % 2
+            stage_w, stage_h = out_w, out_h
+        stage_top = (out_h - stage_h) // 2
+        stage_bottom = stage_top + stage_h
     else:
         crop_w, crop_h = src_w - (src_w % 2), src_h - (src_h % 2)
         out_w, out_h = crop_w, crop_h
+        stage_w, stage_h = out_w, out_h
+        stage_top, stage_bottom = 0, out_h
 
-    # Smooth camera X center for vertical tracking
+    # Responsive lookahead ball-tracking camera X center (follows fast passes & shots across the pitch)
     cam_xs = []
     last_cx = src_w * 0.5
     for i in range(n):
-        b = smoothed_balls[i]
-        if b is not None:
-            last_cx = last_cx * 0.88 + b[0] * 0.12
+        look_b = None
+        for off in (4, 2, 0):
+            if i + off < n and smoothed_balls[i + off] is not None:
+                look_b = smoothed_balls[i + off]
+                break
+        if look_b is not None:
+            dist = abs(look_b[0] - last_cx)
+            alpha = 0.28 if dist > src_w * 0.14 else 0.16
+            last_cx = last_cx * (1.0 - alpha) + look_b[0] * alpha
         else:
-            last_cx = last_cx * 0.96 + (src_w * 0.5) * 0.04
+            last_cx = last_cx * 0.97 + (src_w * 0.5) * 0.03
         cam_xs.append(last_cx)
 
     def render_frame_with_overlay(frame_idx, is_replay=False, replay_zoom=1.0):
-        frame = frames[frame_idx].copy()
-        b = smoothed_balls[frame_idx]
-        nb = smoothed_balls[min(n - 1, frame_idx + 5)]
+        src_frame = frames[frame_idx]
         t_sec = frame_idx / src_fps
-        goal_badge = bool(has_goal and goal_local_sec is not None and abs(t_sec - goal_local_sec) <= 2.4)
-
-        if b is not None:
-            draw_trajectory_arrow(frame, smoothed_balls, frame_idx, b[2])
-            draw_player_markers(frame, raw_players[frame_idx], b, nb, frame_idx)
-            draw_ball_circle(frame, b[0], b[1], b[2], frame_idx)
-        elif raw_players[frame_idx]:
-            # Still mark center players gently if ball momentarily occluded
-            pass
+        goal_badge = bool(has_goal and goal_local_sec is not None and -0.4 <= (t_sec - goal_local_sec) <= 3.2)
 
         if is_vertical:
             cx = cam_xs[frame_idx]
             x1 = int(round(max(0, min(src_w - crop_w, cx - crop_w * 0.5))))
-            frame = frame[0:crop_h, x1:x1 + crop_w]
-            frame = cv2.resize(frame, (out_w, out_h), interpolation=cv2.INTER_LINEAR)
+            cropped = src_frame[0:crop_h, x1:x1 + crop_w]
+            fg = cv2.resize(cropped, (stage_w, stage_h), interpolation=cv2.INTER_LINEAR)
 
-        if is_replay and replay_zoom > 1.01:
-            zh, zw = frame.shape[:2]
+            if stage_h < out_h - 4:
+                # Subtle dark blurred pitch backdrop so wide pitch stays unzoomed cleanly in 9:16
+                bg_small = cv2.resize(src_frame, (180, 320), interpolation=cv2.INTER_AREA)
+                bg_blur = cv2.GaussianBlur(bg_small, (25, 25), 0)
+                canvas = cv2.resize(bg_blur, (out_w, out_h), interpolation=cv2.INTER_LINEAR)
+                canvas = (canvas.astype(np.float32) * 0.32).astype(np.uint8)
+                canvas[stage_top:stage_top + stage_h, 0:stage_w] = fg
+            else:
+                canvas = fg
+
+            sx_scale = stage_w / float(max(1, crop_w))
+            sy_scale = stage_h / float(max(1, crop_h))
+            x_off = x1
+            y_off = stage_top
+        else:
+            canvas = src_frame.copy()
+            sx_scale, sy_scale = 1.0, 1.0
+            x_off, y_off = 0, 0
+
+        # Subtle replay focus (<= 4% zoom so goalposts never get cut!)
+        if is_replay and replay_zoom > 1.01 and stage_h == out_h:
+            zh, zw = canvas.shape[:2]
             nw = int(round(zw / replay_zoom))
             nh = int(round(zh / replay_zoom))
             zx1 = max(0, (zw - nw) // 2)
             zy1 = max(0, (zh - nh) // 2)
-            if b is not None and not is_vertical:
-                zx1 = max(0, min(zw - nw, int(round(b[0] - nw * 0.5))))
-                zy1 = max(0, min(zh - nh, int(round(b[1] - nh * 0.5))))
-            frame = cv2.resize(frame[zy1:zy1 + nh, zx1:zx1 + nw], (zw, zh), interpolation=cv2.INTER_LINEAR)
+            canvas = cv2.resize(canvas[zy1:zy1 + nh, zx1:zx1 + nw], (zw, zh), interpolation=cv2.INTER_LINEAR)
+
+        # Map ball & player coordinates cleanly into final crisp 1080x1920 canvas BEFORE drawing icons!
+        def map_ball(pt):
+            if pt is None:
+                return None
+            mx = (pt[0] - x_off) * sx_scale
+            my = pt[1] * sy_scale + y_off
+            if mx < -30 or mx > out_w + 30:
+                return None
+            return (mx, my, max(8.0, pt[2] * sx_scale))
+
+        b_mapped = map_ball(smoothed_balls[frame_idx])
+        nb_mapped = map_ball(smoothed_balls[min(n - 1, frame_idx + 5)])
+
+        if b_mapped is not None:
+            mapped_trail = [None] * n
+            for k in range(max(0, frame_idx - 12), min(n, frame_idx + 10)):
+                mapped_trail[k] = map_ball(smoothed_balls[k])
+
+            mapped_players = []
+            for p in raw_players[frame_idx]:
+                px1 = (p[0] - x_off) * sx_scale
+                px2 = (p[2] - x_off) * sx_scale
+                if px2 >= 0 and px1 <= out_w:
+                    mapped_players.append((px1, p[1] * sy_scale + y_off, px2, p[3] * sy_scale + y_off))
+
+            draw_trajectory_arrow(canvas, mapped_trail, frame_idx, b_mapped[2])
+            draw_player_markers(canvas, mapped_players, b_mapped, nb_mapped, frame_idx)
+            draw_ball_circle(canvas, b_mapped[0], b_mapped[1], b_mapped[2], frame_idx)
 
         draw_hud_badges(
-            frame,
+            canvas,
             t_sec,
-            ball_found=(b is not None),
+            ball_found=(b_mapped is not None),
             is_goal_moment=(goal_badge or is_replay),
             is_replay=is_replay,
             frame_idx=frame_idx,
+            stage_top=stage_top,
+            stage_bottom=stage_bottom,
         )
-        return frame
+        return canvas
 
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
@@ -547,7 +562,7 @@ def process_sports_clip(args):
             replay_start_sec = start_sec + r_start_sec
             replay_end_sec = start_sec + r_end_sec
             # Brief 6-frame broadcast flash wipe into replay
-            flash_base = render_frame_with_overlay(r_start_f, is_replay=True, replay_zoom=1.12)
+            flash_base = render_frame_with_overlay(r_start_f, is_replay=True, replay_zoom=1.03)
             for fl in range(6):
                 alpha = max(0.0, 0.75 - fl * 0.13)
                 white = np.full_like(flash_base, 245)
@@ -557,7 +572,7 @@ def process_sports_clip(args):
             # Duplicate each frame twice => exact 0.50x slow-motion replay
             written_replay_frames = 6
             for rf in range(r_start_f, r_end_f):
-                r_frame = render_frame_with_overlay(rf, is_replay=True, replay_zoom=1.12)
+                r_frame = render_frame_with_overlay(rf, is_replay=True, replay_zoom=1.03)
                 writer.write(r_frame)
                 writer.write(r_frame)
                 written_replay_frames += 2

@@ -85,6 +85,8 @@ export default function CapCutPlayer({
 	onUpdateTimelineClip,
 	onMoveTimelineClip,
 	onRemoveTimelineClip,
+	shortResults = [],
+	onSelectShort,
 }) {
 	const videoRef = useRef(null);
 	const bottomVideoRef = useRef(null);
@@ -920,13 +922,42 @@ export default function CapCutPlayer({
 						)}
 					</button>
 
-					{/* Done / Complete Status Indicator */}
-					{processedVideoUrl && !isCreatingVideo && (
+					{/* Done / Complete Status Indicator + Shorts #1..#5 Selector Dropdown */}
+					{Array.isArray(shortResults) && shortResults.length > 0 && !isCreatingVideo ? (
+						<div className="flex items-center gap-1.5">
+							<select
+								value={processedVideoUrl || shortResults[0]?.url || ""}
+								onChange={(e) => {
+									const picked = shortResults.find((s) => s.url === e.target.value);
+									if (picked && onSelectShort) onSelectShort(picked);
+								}}
+								className="bg-[#101c1a] text-[#00e5ff] border border-[#00e5ff]/55 rounded-md px-2 py-1 text-[10.5px] font-bold cursor-pointer max-w-[195px] focus:outline-none"
+								title="তৈরি হওয়া Short #1..#5 সিলেক্ট করে প্লেয়ারে দেখুন ও Export করুন"
+							>
+								{shortResults.map((sItem, sIdx) => (
+									<option key={sItem.id || sIdx} value={sItem.url} className="bg-[#12161f] text-slate-100">
+										🎬 Short #{sIdx + 1}: {sItem.label} ({Math.round(Number(sItem.duration) || 35)}s)
+									</option>
+								))}
+							</select>
+							{onExport && (
+								<button
+									type="button"
+									onClick={onExport}
+									className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-500/60 rounded-md text-[10.5px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors"
+									title="সিলেক্ট করা Short-টি Export / Download করুন"
+								>
+									<Download className="w-3 h-3" />
+									<span>Export</span>
+								</button>
+							)}
+						</div>
+					) : processedVideoUrl && !isCreatingVideo ? (
 						<div className="px-2.5 py-1 bg-emerald-950/80 border border-emerald-500/70 text-emerald-300 rounded text-[11px] font-bold flex items-center gap-1.5 shadow animate-in fade-in">
 							<Check className="w-3.5 h-3.5 text-emerald-400" />
 							<span>Done</span>
 						</div>
-					)}
+					) : null}
 				</div>
 			</div>
 

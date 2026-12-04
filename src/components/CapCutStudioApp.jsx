@@ -1872,6 +1872,16 @@ export default function CapCutStudioApp({ category = "main" }) {
 			}
 
 			if (downloadUrl) {
+				const matchedShort = Array.isArray(shortResults)
+					? shortResults.find((s) => s.url === downloadUrl)
+					: null;
+				if (!currentResult) {
+					currentResult = {
+						url: downloadUrl,
+						filename: downloadName || matchedShort?.filename || "Studio_Video.mp4",
+						localDocPath: matchedShort?.localDocPath || null,
+					};
+				}
 				// Trigger automatic browser download
 				const link = document.createElement("a");
 				link.href = downloadUrl;
@@ -2097,6 +2107,13 @@ export default function CapCutStudioApp({ category = "main" }) {
 						onUpdateTimelineClip={handleUpdateTimelineClip}
 						onMoveTimelineClip={handleMoveTimelineClip}
 						onRemoveTimelineClip={handleRemoveTimelineClip}
+						shortResults={shortResults}
+						onSelectShort={(item) => {
+							setProcessedVideoUrl(item.url);
+							setProcessedFilename(item.filename);
+							setPreviewMode("copyright_free");
+							setExportResult(null);
+						}}
 					/>
 				</div>
 
