@@ -114,28 +114,28 @@ export default function CapCutTopNav({
 		},
 	};
 
-	const activeGuide = pathname?.startsWith("/auto-clipper") || pathname?.startsWith("/long")
+	const activeGuide = pathname?.includes("/auto-clipper") || pathname?.includes("/long")
 		? PAGE_GUIDES.autoClipper
-		: pathname?.startsWith("/sports")
+		: pathname?.includes("/sports")
 		? PAGE_GUIDES.sports
-		: pathname?.startsWith("/asmr")
+		: pathname?.includes("/asmr")
 		? PAGE_GUIDES.asmr
-		: pathname?.startsWith("/magic")
+		: pathname?.includes("/magic")
 		? PAGE_GUIDES.magic
-		: pathname?.startsWith("/gif-studio")
+		: pathname?.includes("/gif-studio")
 		? PAGE_GUIDES.gifStudio
-		: pathname?.startsWith("/community")
+		: pathname?.includes("/community")
 		? PAGE_GUIDES.community
 		: PAGE_GUIDES.main;
 
 	const menuItems = [
 		{ name: "Main Menu", path: "/", icon: "🎬" },
-		{ name: "Auto Clipper", path: "/auto-clipper", icon: "✂️" },
-		{ name: "Sports", path: "/sports", icon: "⚽" },
-		{ name: "ASMR", path: "/asmr", icon: "🎧" },
-		{ name: "Magic", path: "/magic", icon: "🪄" },
-		{ name: "GIF Studio (Canvas 2D)", path: "/gif-studio", icon: "✨" },
-		{ name: "Community GIF", path: "/community", icon: "🖼️" },
+		{ name: "Auto Clipper", path: "/category/auto-clipper", icon: "✂️" },
+		{ name: "Sports", path: "/category/sports", icon: "⚽" },
+		{ name: "ASMR", path: "/category/asmr", icon: "🎧" },
+		{ name: "Magic", path: "/category/magic", icon: "🪄" },
+		{ name: "GIF Studio (Canvas 2D)", path: "/category/gif-studio", icon: "✨" },
+		{ name: "Community GIF", path: "/category/community", icon: "🖼️" },
 	];
 
 	return (
