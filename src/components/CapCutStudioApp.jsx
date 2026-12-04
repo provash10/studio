@@ -204,7 +204,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 		text: "WAIT FOR IT... 🔥",
 	});
 
-	// Auto Clipper Highlight Segments (Only used when category === 'long')
+	// Auto Clipper & Sports Highlight Segments
+	const [shortsCount, setShortsCount] = useState(5); // Default 5 best moments (selectable 1..8)
 	const [highlightClips, setHighlightClips] = useState([]);
 	const [isDetectingHighlights, setIsDetectingHighlights] = useState(false);
 	const [highlightDetectSource, setHighlightDetectSource] = useState("");
@@ -456,10 +457,11 @@ export default function CapCutStudioApp({ category = "main" }) {
 	};
 
 	// Detect Important Highlight Clips via AI Vision (for Auto Clipper) OR YOLOv8+OpenCV (for Sports)
-	const handleDetectHighlights = async (optFile, optMode, optTitle) => {
+	const handleDetectHighlights = async (optFile, optMode, optTitle, optShortsCount) => {
 		const targetFile = optFile || videoFilename;
 		if (!targetFile) return;
 		const targetMode = optMode || (aspectRatio === "9:16" ? "short" : "long");
+		const targetCount = Math.max(1, Math.min(8, Number(optShortsCount ?? shortsCount) || 5));
 
 		setIsDetectingHighlights(true);
 		setErrorMessage("");
@@ -469,11 +471,13 @@ export default function CapCutStudioApp({ category = "main" }) {
 				? {
 						filename: targetFile,
 						targetMode,
+						shortsCount: targetCount,
 						clipDuration: targetMode === "short" ? 32 : 40,
 					}
 				: {
 						filename: targetFile,
 						targetMode,
+						shortsCount: targetCount,
 						videoTitle: optTitle || videoTitle,
 					};
 			const res = await fetch(endpoint, {
@@ -855,7 +859,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}, 6000);
 	};
 
-	// Upload Videos / Images into Left Import Bin ONLY (User clicks any item to move to Create/Canvas)
+	// Upload Videos / Images into Left Import Bin (Sports auto-selects 1st video & extracts best moments immediately)
 	const handleFileUpload = async (fileOrFiles) => {
 		if (!fileOrFiles) return;
 		const files = fileOrFiles instanceof File ? [fileOrFiles] : Array.from(fileOrFiles);
@@ -868,6 +872,9 @@ export default function CapCutStudioApp({ category = "main" }) {
 			const uploaded = await uploadMultipleAssets(files);
 			if (uploaded.length === 0) return;
 			setMediaItems((prev) => [...prev, ...uploaded]);
+			if (category === "sports" && timelineClips.length === 0 && uploaded[0]?.type === "video") {
+				handleAddClipToTimeline(uploaded[0]);
+			}
 		} catch (err) {
 			setErrorMessage(err.message);
 		} finally {
@@ -1299,7 +1306,20 @@ export default function CapCutStudioApp({ category = "main" }) {
 					setProcessedFilename(createdSports[0].filename);
 					setPreviewMode("copyright_free");
 					setExportResult(null);
-					setCreatingStatus(`✓ ${createdSports.length}টি Sports ভিডিও Documents/Studio/Sports ফোল্ডারে সেভ হয়েছে!`);
+					// Automatically trigger browser downloads alongside saving into Documents/Studio/Sports
+					createdSports.forEach((spItem, dIdx) => {
+						setTimeout(() => {
+							try {
+								const link = document.createElement("a");
+								link.href = spItem.url;
+								link.download = spItem.filename || `Sports_${dIdx + 1}.mp4`;
+								document.body.appendChild(link);
+								link.click();
+								document.body.removeChild(link);
+							} catch {}
+						}, dIdx * 320);
+					});
+					setCreatingStatus(`✓ ${createdSports.length}টি Sports ভিডিও Documents/Studio/Sports-এ সেভ ও অটো-ডাউনলোড হয়েছে!`);
 					setCreateToast({
 						filename: createdSports.length > 1 ? `${createdSports.length} Sports Videos Ready` : createdSports[0].filename,
 						localDocPath: createdSports[0].localDocPath,
@@ -2108,6 +2128,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						onMoveTimelineClip={handleMoveTimelineClip}
 						onRemoveTimelineClip={handleRemoveTimelineClip}
 						shortResults={shortResults}
+						shortsCount={shortsCount}
+						setShortsCount={setShortsCount}
 						onSelectShort={(item) => {
 							setProcessedVideoUrl(item.url);
 							setProcessedFilename(item.filename);
@@ -2208,6 +2230,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 						setAutoClipVoiceMode={handleSetAutoClipVoiceMode}
 						detectedCharacters={detectedCharacters}
 						shortResults={shortResults}
+						shortsCount={shortsCount}
+						setShortsCount={setShortsCount}
 						onSelectShort={(item) => {
 							setProcessedVideoUrl(item.url);
 							setProcessedFilename(item.filename);

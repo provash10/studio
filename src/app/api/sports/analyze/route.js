@@ -62,15 +62,15 @@ function sampleAudioPeaks(videoPath, duration) {
 	});
 }
 
-async function analyzeWithGeminiSports(frames, duration, apiKey) {
+async function analyzeWithGeminiSports(frames, duration, apiKey, requestedCount = 5) {
 	if (!apiKey || !frames?.length) return null;
 	try {
 		const promptText = `You are a football / sports highlights director AI.
-Given chronological video frames from a ${duration.toFixed(1)}s match clip, identify the 3 to 5 most exciting highlights (especially GOALS, shots on target, close saves, or big attacks).
+Given chronological video frames from a ${duration.toFixed(1)}s match clip, identify the top ${requestedCount} BEST exciting moments (prioritize GOALS first, then shots on target, close saves, or big attacks).
 For each clip:
-- Keep each clip between 28 and 35 seconds long (or max available if video is shorter).
-- If a GOAL happens inside that segment, set "hasGoal": true and provide "goalTime" (EXACT second inside the source video when the ball crosses the goal line / hits the net — NOT later cheering!). Keep goalTime roughly 4-6 seconds before "end" so buildup comes first and slow-mo replay fits cleanly after!
-- Output STRICT JSON array of 3 to 5 clips:
+- If a GOAL happens inside that segment ("hasGoal": true): make the segment 31 to 33 seconds long (or max available) and set "goalTime" at the exact second the ball crosses the goal line / hits the net (4-6 seconds before "end") so adding the 0.5x slow-mo replay produces a 35-40s Short!
+- If NO goal happens ("hasGoal": false): make the segment 37 to 39 seconds long (or max available) so the final Short is 35-40s!
+- Output STRICT JSON array of up to ${requestedCount} distinct highlights:
 [{"label":"Goal Highlight #1","start":12.0,"end":44.0,"hasGoal":true,"goalTime":38.5,"reason":"Long shot goal & celebration"}]`;
 
 		const parts = [{ text: promptText }];
@@ -99,7 +99,7 @@ For each clip:
 
 export async function POST(request) {
 	try {
-		const { filename, targetMode = "short", videoTitle = "", apiKey = "" } = await request.json();
+		const { filename, targetMode = "short", videoTitle = "", apiKey = "", shortsCount = 5 } = await request.json();
 		if (!filename) {
 			return NextResponse.json({ error: "No video filename provided" }, { status: 400 });
 		}
@@ -111,7 +111,9 @@ export async function POST(request) {
 
 		const meta = await probeVideo(videoPath);
 		const duration = Math.max(4, Number(meta.duration) || 35);
-		const desiredSpan = targetMode === "short" ? 32 : 34;
+		const requestedCount = targetMode === "short" ? Math.max(1, Math.min(8, Number(shortsCount) || 5)) : 4;
+		const goalSpan = 32; // + ~7.6s slow-mo replay / 1.06x speed = ~37s output (35-40s)
+		const actionSpan = 38; // 38s / 1.06x speed = ~36s output (35-40s)
 
 		let clips = [];
 		const resolvedKey = apiKey || getGeminiApiKey();
@@ -123,26 +125,29 @@ export async function POST(request) {
 			try {
 				const frameCount = Math.min(20, Math.max(8, Math.floor(duration / 8)));
 				const { frames } = await extractKeyFrames(videoPath, frameCount);
-				visionClips = await analyzeWithGeminiSports(frames, duration, resolvedKey);
+				visionClips = await analyzeWithGeminiSports(frames, duration, resolvedKey, requestedCount);
 			} catch {}
 		}
 
 		if (Array.isArray(visionClips) && visionClips.length > 0) {
-			clips = visionClips.slice(0, targetMode === "short" ? 5 : 4).map((c, idx) => {
-				let start = Math.max(0, Number(c.start) || 0);
-				let end = Math.min(duration, Number(c.end) || start + desiredSpan);
-				if (duration >= 30 && end - start < 29) {
-					end = Math.min(duration, start + 32);
-					if (end - start < 30) start = Math.max(0, end - 32);
-				} else if (end - start > 35) {
-					end = start + 35;
-				}
+			clips = visionClips.slice(0, requestedCount).map((c, idx) => {
 				const hasGoal = Boolean(c.hasGoal);
+				const targetLen = hasGoal ? goalSpan : actionSpan;
+				let start = Math.max(0, Number(c.start) || 0);
+				let end = Math.min(duration, Number(c.end) || start + targetLen);
+				if (duration >= targetLen) {
+					if (end - start < targetLen - 2) {
+						end = Math.min(duration, start + targetLen);
+						if (end - start < targetLen - 2) start = Math.max(0, end - targetLen);
+					} else if (end - start > targetLen + 2) {
+						end = start + targetLen;
+					}
+				}
 				let goalTime = hasGoal ? Number(c.goalTime) : null;
 				if (hasGoal && (!Number.isFinite(goalTime) || goalTime < start + 2 || goalTime > end)) {
 					goalTime = Math.max(start + 2, end - 4.5);
 				}
-				const estReplay = hasGoal ? 7.2 : 0;
+				const estReplay = hasGoal ? 7.4 : 0;
 				return {
 					id: `sport_${idx + 1}`,
 					label: c.label || (hasGoal ? `⚽ গোল হাইলাইট #${idx + 1}` : `🔥 ম্যাচ অ্যাকশন #${idx + 1}`),
@@ -150,8 +155,8 @@ export async function POST(request) {
 					end: Number(end.toFixed(1)),
 					hasGoal,
 					goalTime: hasGoal ? Number(goalTime.toFixed(1)) : null,
-					estimatedTotalWithReplay: Number((end - start + estReplay).toFixed(1)),
-					reason: c.reason || (hasGoal ? "গোল মুহূর্ত ও স্লো-মো রিপ্লে (~40s)" : "উত্তেজনাপূর্ণ ম্যাচ অ্যাকশন (30-35s)"),
+					estimatedTotalWithReplay: Number(((end - start + estReplay) / 1.06).toFixed(1)),
+					reason: c.reason || (hasGoal ? "গোল মুহূর্ত + ০.৫x স্লো-মো রিপ্লে (35-40s)" : "উত্তেজনাপূর্ণ ম্যাচ অ্যাকশন (35-40s)"),
 					enabled: true,
 				};
 			});
@@ -167,29 +172,38 @@ export async function POST(request) {
 					end: Number(duration.toFixed(1)),
 					hasGoal: true,
 					goalTime: Number(clampedGoal.toFixed(1)),
-					estimatedTotalWithReplay: Number((duration + 7.2).toFixed(1)),
+					estimatedTotalWithReplay: Number(((duration + 7.4) / 1.06).toFixed(1)),
 					reason: "গোল ও হাইলাইট + ০.৫x স্লো-মো রিপ্লে",
 					enabled: true,
 				},
 			];
 		} else {
-			// Guarantee 3 to 5 highlights for Shorts dropdown inspection (32s segments for long matches, sliding windows for medium clips)
-			const desiredCount = targetMode === "short" ? (duration >= 95 ? 5 : duration >= 55 ? 4 : 3) : Math.min(4, Math.max(2, Math.floor(duration / 32)));
-			const segLen = Math.min(34, Math.max(18, Math.min(desiredSpan, duration * 0.68)));
+			// Pick requestedCount (default 5) BEST non-overlapping / high-excitement moments across the match (~35-40s each)
+			const segBase = Math.min(actionSpan, duration);
+			const minGap = Math.max(8, (duration - goalSpan) / Math.max(1, requestedCount));
 			const candidateTimes = [];
 			for (const pk of audioPeaks) {
-				if (candidateTimes.every((t) => Math.abs(t - pk.time) >= Math.max(10, (duration - segLen) / Math.max(2, desiredCount)))) {
+				if (candidateTimes.every((t) => Math.abs(t - pk.time) >= minGap)) {
 					candidateTimes.push(pk.time);
 				}
-				if (candidateTimes.length >= desiredCount) break;
+				if (candidateTimes.length >= requestedCount) break;
 			}
-			while (candidateTimes.length < desiredCount) {
+			// Fill any remaining requested slots evenly over uncovered best match segments
+			for (let slot = 0; candidateTimes.length < requestedCount && slot < requestedCount * 2; slot++) {
+				const fallbackCenter = ((slot + 0.55) / requestedCount) * duration;
+				const clamped = Math.max(4, Math.min(duration - 2.5, fallbackCenter));
+				if (candidateTimes.every((t) => Math.abs(t - clamped) >= Math.max(6, minGap * 0.65))) {
+					candidateTimes.push(clamped);
+				}
+			}
+			while (candidateTimes.length < requestedCount) {
 				const slotIdx = candidateTimes.length;
-				const fallbackCenter = ((slotIdx + 0.65) / desiredCount) * duration;
-				candidateTimes.push(Math.max(4, Math.min(duration - 2.5, fallbackCenter)));
+				candidateTimes.push(Math.max(4, Math.min(duration - 2.5, ((slotIdx + 0.5) / requestedCount) * duration)));
 			}
 
-			clips = candidateTimes.slice(0, desiredCount).map((pkTime, idx) => {
+			clips = candidateTimes.slice(0, requestedCount).map((pkTime, idx) => {
+				const isGoalCandidate = idx < 2 || pkTime === audioPeaks[0]?.time;
+				const segLen = Math.min(duration, isGoalCandidate ? goalSpan : segBase);
 				let end = Math.min(duration, Math.max(segLen, pkTime + 4.5));
 				let start = Math.max(0, end - segLen);
 				if (end - start < segLen && duration >= segLen) {
@@ -198,7 +212,7 @@ export async function POST(request) {
 				// Crowd roar peaks ~1.4s after ball hits the net, so bias goalTime right at the actual shot/goal frame
 				const rawGoal = pkTime - 1.4;
 				const goalTime = Math.max(start + 2.5, Math.min(end - 1.6, rawGoal));
-				const isGoalCandidate = idx < 2 || pkTime === audioPeaks[0]?.time;
+				const estOut = ((end - start) + (isGoalCandidate ? 7.4 : 0)) / 1.06;
 				return {
 					id: `sport_${idx + 1}`,
 					label: isGoalCandidate ? `⚽ গোল হাইলাইট #${idx + 1}` : `⚡ অ্যাকশন ক্লিপ #${idx + 1}`,
@@ -206,10 +220,10 @@ export async function POST(request) {
 					end: Number(end.toFixed(1)),
 					hasGoal: isGoalCandidate,
 					goalTime: isGoalCandidate ? Number(goalTime.toFixed(1)) : null,
-					estimatedTotalWithReplay: Number((end - start + (isGoalCandidate ? 7.2 : 0)).toFixed(1)),
+					estimatedTotalWithReplay: Number(estOut.toFixed(1)),
 					reason: isGoalCandidate
-						? "গোল মুহূর্ত + ০.৫x স্লো-মো রিপ্লে (~40s)"
-						: "বল ট্র্যাকিং অ্যাকশন (9:16)",
+						? "গোল মুহূর্ত + ০.৫x স্লো-মো রিপ্লে (35-40s)"
+						: "বল ট্র্যাকিং অ্যাকশন (35-40s)",
 					enabled: true,
 				};
 			});

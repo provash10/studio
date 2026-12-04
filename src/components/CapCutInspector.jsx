@@ -130,6 +130,8 @@ export default function CapCutInspector({
 	detectedCharacters = [],
 	shortResults = [],
 	onSelectShort,
+	shortsCount = 5,
+	setShortsCount,
 	bottomMedia = { enabled: false, filename: null, url: null, type: "image", mute: true, title: "" },
 	setBottomMedia,
 	onUploadBottomMedia,
@@ -607,7 +609,7 @@ export default function CapCutInspector({
 									<span>{category === "sports" ? "Sports (গুরুত্বপূর্ণ অংশ)" : "Auto Clipper (গুরুত্বপূর্ণ অংশ)"}</span>
 								</div>
 								<span className="text-[9px] text-[#00e5ff] font-mono bg-[#00e5ff]/15 px-2 py-0.5 rounded-full border border-[#00e5ff]/40 font-bold">
-									{aspectRatio === "9:16" ? "3-5 Shorts (9:16)" : "1 Long Video (16:9)"}
+									{aspectRatio === "9:16" ? `${shortsCount} Shorts (35-40s)` : "1 Long Video (16:9)"}
 								</span>
 							</div>
 
@@ -620,7 +622,7 @@ export default function CapCutInspector({
 										if (setAspectRatio) setAspectRatio("16:9");
 										if (setVideoType) setVideoType("long");
 										if (wasShort && videoFilename && onDetectHighlights && !isDetectingHighlights) {
-											onDetectHighlights(videoFilename, "long");
+											onDetectHighlights(videoFilename, "long", undefined, shortsCount);
 										}
 									}}
 									className={`py-1.5 px-2 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
@@ -639,7 +641,7 @@ export default function CapCutInspector({
 										if (setAspectRatio) setAspectRatio("9:16");
 										if (setVideoType) setVideoType("shorts");
 										if (wasLong && videoFilename && onDetectHighlights && !isDetectingHighlights) {
-											onDetectHighlights(videoFilename, "short");
+											onDetectHighlights(videoFilename, "short", undefined, shortsCount);
 										}
 									}}
 									className={`py-1.5 px-2 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
@@ -649,9 +651,40 @@ export default function CapCutInspector({
 									}`}
 								>
 									<Smartphone className="w-3.5 h-3.5" />
-									<span>3-5 Shorts (9:16)</span>
+									<span>{shortsCount} Shorts (9:16)</span>
 								</button>
 							</div>
+
+							{/* Shorts Count Selector (Choose 1..8 Best Moment Shorts, Default 5) */}
+							{aspectRatio === "9:16" && setShortsCount && (
+								<div className="flex items-center justify-between gap-2 bg-[#0c1017] px-2 py-1.5 rounded-lg border border-[#1f2b3a]">
+									<span className="text-[9.5px] font-semibold text-slate-300 shrink-0">
+										কতটি Short (Best Moments):
+									</span>
+									<div className="flex items-center gap-1">
+										{[1, 2, 3, 4, 5, 6, 8].map((cnt) => (
+											<button
+												key={cnt}
+												type="button"
+												onClick={() => {
+													setShortsCount(cnt);
+													if (videoFilename && onDetectHighlights && !isDetectingHighlights) {
+														onDetectHighlights(videoFilename, "short", undefined, cnt);
+													}
+												}}
+												className={`w-5 h-5 rounded text-[9.5px] font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+													Number(shortsCount) === cnt
+														? "bg-[#00e5ff] text-black shadow"
+														: "bg-[#151d29] text-slate-300 hover:bg-[#1f2c3d] hover:text-white"
+												}`}
+												title={`${cnt}টি সেরা মুহূর্তের Short (35-40s) তৈরি করুন`}
+											>
+												{cnt}
+											</button>
+										))}
+									</div>
+								</div>
+							)}
 
 							{/* Multi-Character Dialogue vs Single Narrator Switcher */}
 							<div className="flex flex-col gap-1 bg-[#0c1017] p-1.5 rounded-lg border border-[#1f2b3a]">
