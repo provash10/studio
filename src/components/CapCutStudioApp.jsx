@@ -67,7 +67,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 			setAutoTrim40s(false);
 			setTrimStart(0);
 			setTrimEnd(sumTimelineDuration(nextClips));
-			if (category === "long" && mediaItem.type === "video") {
+			if ((category === "long" || category === "sports") && mediaItem.type === "video") {
 				setHighlightClips([]);
 				setHighlightDetectSource("");
 				setDetectedCharacters([]);
@@ -211,7 +211,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [shortResults, setShortResults] = useState([]);
 
 	// Right Editing Checklist States
-	const [mirror, setMirror] = useState(category === "magic" ? false : true);
+	const [mirror, setMirror] = useState(category === "magic" || category === "sports" ? false : true);
 	const [applyZoom, setApplyZoom] = useState(category === "magic" ? false : true);
 	const [seamlessCut25s, setSeamlessCut25s] = useState(category === "magic" ? false : true);
 	const [colorFilter, setColorFilter] = useState(category === "magic" ? "none" : "cinematic");
@@ -304,8 +304,8 @@ export default function CapCutStudioApp({ category = "main" }) {
 			setBlackBgLayer(true);
 			setVideoScale(100);
 			setOverlayChroma(true);
-			setMirror(true);
-			setApplyZoom(true);
+			setMirror(category !== "sports");
+			setApplyZoom(category !== "sports");
 			setSeamlessCut25s(true);
 			setColorFilter("cinematic");
 			setBrightness(0.03);
@@ -336,10 +336,14 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const [ctaOverlaysEnabled, setCtaOverlaysEnabled] = useState(category === "magic");
 	const [magicClipFilename, setMagicClipFilename] = useState("default_magic_outro.mp4");
 
-	// Open Documents/Studio Folder in Windows Explorer
+	// Open Documents/Studio (or Documents/Studio/Sports) Folder in Windows Explorer
 	const handleOpenFolder = async () => {
 		try {
-			await fetch("/api/open-folder", { method: "POST" });
+			await fetch("/api/open-folder", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ subfolder: category === "sports" ? "Sports" : "" }),
+			});
 		} catch (err) {
 			console.error("Open folder error:", err);
 		}
@@ -349,11 +353,12 @@ export default function CapCutStudioApp({ category = "main" }) {
 	const handleRegenerateScript = async () => {
 		if (!videoFilename) return;
 		setIsGeneratingScript(true);
+		const isClipperCat = category === "long" || category === "sports";
 		const activeHighlights =
-			category === "long"
+			isClipperCat
 				? highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 0.5)
 				: null;
-		const isPerClipAuto = category === "long" && activeHighlights && activeHighlights.length > 0;
+		const isPerClipAuto = isClipperCat && activeHighlights && activeHighlights.length > 0;
 		try {
 			const sRes = await fetch("/api/ai/script", {
 				method: "POST",
@@ -450,7 +455,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 	};
 
-	// Detect Important Highlight Clips via AI Vision (for Auto Clipper)
+	// Detect Important Highlight Clips via AI Vision (for Auto Clipper) OR YOLOv8+OpenCV (for Sports)
 	const handleDetectHighlights = async (optFile, optMode, optTitle) => {
 		const targetFile = optFile || videoFilename;
 		if (!targetFile) return;
@@ -459,14 +464,22 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setIsDetectingHighlights(true);
 		setErrorMessage("");
 		try {
-			const res = await fetch("/api/ai/highlights", {
+			const endpoint = category === "sports" ? "/api/sports/analyze" : "/api/ai/highlights";
+			const payload = category === "sports"
+				? {
+						filename: targetFile,
+						targetMode,
+						clipDuration: targetMode === "short" ? 32 : 40,
+					}
+				: {
+						filename: targetFile,
+						targetMode,
+						videoTitle: optTitle || videoTitle,
+					};
+			const res = await fetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					filename: targetFile,
-					targetMode,
-					videoTitle: optTitle || videoTitle,
-				}),
+				body: JSON.stringify(payload),
 			});
 			const data = await res.json();
 			if (data.success && Array.isArray(data.clips)) {
@@ -487,9 +500,9 @@ export default function CapCutStudioApp({ category = "main" }) {
 		}
 	};
 
-	// Auto-populate captions whenever Caption is ON in Auto mode and segments are empty (disabled for magic and long initial load)
+	// Auto-populate captions whenever Caption is ON in Auto mode and segments are empty (disabled for magic, long, and sports initial load)
 	useEffect(() => {
-		if (category !== "magic" && category !== "long" && videoFilename && autoCaption.enabled && autoCaption.mode !== "manual" && autoCaption.segments.length === 0) {
+		if (category !== "magic" && category !== "long" && category !== "sports" && videoFilename && autoCaption.enabled && autoCaption.mode !== "manual" && autoCaption.segments.length === 0) {
 			handleGenerateAutoCaptions();
 		}
 	}, [videoFilename, category, autoCaption.enabled, autoCaption.mode]);
@@ -931,7 +944,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		setPreviewMode("raw");
 		setVideoScale(100);
 		setVideoPosition({ x: 0, y: 0 });
-		if (category === "long") {
+		if (category === "long" || category === "sports") {
 			setHighlightClips([]);
 			setHighlightDetectSource("");
 			setDetectedCharacters([]);
@@ -1077,6 +1090,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 		targetType,
 	}) => ({
 		filename: videoFilename,
+		outputSubfolder: category === "sports" ? "Sports" : "",
 		videoType: targetType || videoType,
 		aspectRatio: targetAspect || aspectRatio,
 		resolution,
@@ -1150,6 +1164,155 @@ export default function CapCutStudioApp({ category = "main" }) {
 
 		try {
 			const isMagic = category === "magic";
+			const isSports = category === "sports";
+
+			// === SPORTS YOLOv8 + OpenCV TRACKER PIPELINE (when single match video without multi-layer/image composition) ===
+			if (isSports && !(timelineClips.length > 1 || timelineClips[0]?.type === "image")) {
+				const enabledSports = highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 1);
+				const targetSportsClips =
+					enabledSports.length > 0
+						? enabledSports
+						: [
+								{
+									id: "sport_1",
+									label: "⚽ গোল ও হাইলাইট",
+									start: 0,
+									end: Math.min(duration || 32, 32),
+									hasGoal: false,
+								},
+							];
+				const createdSports = [];
+				for (let i = 0; i < targetSportsClips.length; i++) {
+					const clip = targetSportsClips[i];
+					setCreatingStatus(
+						`(${i + 1}/${targetSportsClips.length}) YOLOv8 + OpenCV বল ট্র্যাকিং${clip.hasGoal ? " ও গোল স্লো-মো রিপ্লে" : ""} তৈরি হচ্ছে...`,
+					);
+					let clipVoiceFile = null;
+					let captionObj = { enabled: false, segments: [] };
+					if (voiceoverEnabled) {
+						try {
+							const playDur = Math.max(1, (Number(clip.end) - Number(clip.start)) / Math.max(1.0, Number(videoSpeed) || 1.06));
+							const sRes = await fetch("/api/ai/script", {
+								method: "POST",
+								headers: { "Content-Type": "application/json" },
+								body: JSON.stringify({
+									perClip: false,
+									voiceMode: "narrator",
+									narratorVoice: selectedVoice,
+									language: selectedVoice.startsWith("bn-") ? "bn" : "en",
+									prompt: clip.hasGoal
+										? `Thrilling football commentary celebrating a GOAL! (${clip.label})`
+										: `Exciting live football match commentary (${clip.label})`,
+									videoTitle: clip.label || videoTitle,
+									videoFilename,
+									duration: playDur,
+									videoSpeed: Math.max(1.0, Number(videoSpeed) || 1.06),
+								}),
+							});
+							const sData = await sRes.json();
+							const scriptTxt = sData?.script || (clip.hasGoal ? "GOOOAAAL!! What an unbelievable finish into the net!" : "Incredible pace down the pitch right now!");
+							const ttsRes = await fetch("/api/ai/tts", {
+								method: "POST",
+								headers: { "Content-Type": "application/json" },
+								body: JSON.stringify({
+									text: scriptTxt,
+									voiceId: selectedVoice,
+									language: selectedVoice.startsWith("bn-") ? "bn" : "en",
+									provider: voiceProvider,
+									rate: voiceRate,
+								}),
+							});
+							const ttsData = await ttsRes.json();
+							if (ttsData?.success && ttsData.fileName) {
+								clipVoiceFile = ttsData.fileName;
+								if (autoCaption.enabled && autoCaption.mode !== "manual") {
+									const syncedSegs = alignClipCaptionSegments(ttsData.segments, playDur, ttsData.duration, 0);
+									captionObj = { ...autoCaption, enabled: Boolean(syncedSegs.length > 0), segments: syncedSegs };
+								}
+							}
+						} catch (spVErr) {
+							console.warn("Sports clip voice warning:", spVErr);
+						}
+					} else if (autoCaption.enabled && autoCaption.mode === "manual") {
+						captionObj = { ...autoCaption, enabled: Boolean(autoCaption.segments?.length > 0) };
+					}
+
+					const spRes = await fetch("/api/sports/process", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							filename: videoFilename,
+							clip,
+							aspectRatio,
+							resolution,
+							goalReplayEnabled: Boolean(clip.hasGoal),
+							trackStride: 3,
+							videoScale: Number(videoScale) || 100,
+							videoPosition: videoPosition || { x: 0, y: 0 },
+							bottomMedia,
+							blackBgLayer,
+							seamlessCut25s: editMode === "auto" ? true : Boolean(seamlessCut25s),
+							colorFilter,
+							brightness,
+							contrast,
+							saturation,
+							videoSpeed: Math.max(1.0, Number(videoSpeed) || 1.06),
+							muteOriginalAudio: Boolean(muteOriginalAudio),
+							originalAudioVolume: muteOriginalAudio ? 0.0 : (Number(originalAudioVolume) || 1.0),
+							bgmEnabled: Boolean(bgmEnabled),
+							bgmTrackName: bgmTrackName || "bg3.mp4",
+							bgmVolume: clipVoiceFile ? 0.12 : (Number(bgmVolume) || 0.15),
+							metadataClean: true,
+							voiceoverEnabled: Boolean(clipVoiceFile),
+							voiceoverFileName: clipVoiceFile,
+							voiceoverVolume: voiceoverVolume || 1.4,
+							autoCaption: captionObj,
+							fps: exportFps,
+							textOverlay,
+							showTextOverlay,
+							textPosition,
+							textScale,
+							stickerOverlay,
+							showStickerOverlay,
+							stickerPosition,
+							stickerScale,
+						}),
+					});
+					const spData = await spRes.json();
+					if (spData.success) {
+						createdSports.push({
+							id: clip.id || `sp_${i}`,
+							label: clip.label || `Highlight #${i + 1}`,
+							hasGoal: Boolean(clip.hasGoal),
+							duration: Number(spData.duration || (Number(clip.end) - Number(clip.start)) || 32),
+							filename: spData.filename,
+							url: spData.url,
+							localDocPath: spData.localDocPath,
+						});
+					} else {
+						setErrorMessage(spData.error || "Sports processing failed");
+					}
+				}
+				if (createdSports.length > 0) {
+					setShortResults(createdSports);
+					setProcessedVideoUrl(createdSports[0].url);
+					setProcessedFilename(createdSports[0].filename);
+					setPreviewMode("copyright_free");
+					setExportResult(null);
+					setCreatingStatus(`✓ ${createdSports.length}টি Sports ভিডিও Documents/Studio/Sports ফোল্ডারে সেভ হয়েছে!`);
+					setCreateToast({
+						filename: createdSports.length > 1 ? `${createdSports.length} Sports Videos Ready` : createdSports[0].filename,
+						localDocPath: createdSports[0].localDocPath,
+						category,
+					});
+					setTimeout(() => {
+						setCreateToast((prev) => (prev?.category === category ? null : prev));
+					}, 6000);
+					return { ...createdSports[0], shortResults: createdSports };
+				}
+				return null;
+			}
+
 			const activeHighlights =
 				category === "long"
 					? highlightClips.filter((c) => c.enabled && Number(c.end) > Number(c.start) + 0.5)
@@ -1589,6 +1752,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					filename: videoFilename,
+					outputSubfolder: isSports ? "Sports" : "",
 					videoType,
 					aspectRatio,
 					resolution,
@@ -1732,13 +1896,15 @@ export default function CapCutStudioApp({ category = "main" }) {
 			{/* 1. CapCut Top Navigation Bar */}
 			<CapCutTopNav
 				projectTitle={
-					category === "asmr"
-						? "ASMR (1)"
-						: category === "magic"
-							? "Magic (1)"
-							: category === "long"
-								? "Auto Clipper (1)"
-								: "1124 (2)"
+					category === "sports"
+						? "Sports (1)"
+						: category === "asmr"
+							? "ASMR (1)"
+							: category === "magic"
+								? "Magic (1)"
+								: category === "long"
+									? "Auto Clipper (1)"
+									: "1124 (2)"
 				}
 				onExport={handleExport}
 				isExporting={isExporting}
@@ -2147,7 +2313,7 @@ export default function CapCutStudioApp({ category = "main" }) {
 							</span>
 						</div>
 						<span className="text-[9.5px] text-slate-400 font-mono truncate">
-							📂 Documents/Studio
+							{category === "sports" ? "📂 Documents/Studio/Sports" : "📂 Documents/Studio"}
 						</span>
 					</div>
 
