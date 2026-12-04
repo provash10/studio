@@ -609,7 +609,11 @@ export default function CapCutInspector({
 									<span>{category === "sports" ? "Sports (গুরুত্বপূর্ণ অংশ)" : "Auto Clipper (গুরুত্বপূর্ণ অংশ)"}</span>
 								</div>
 								<span className="text-[9px] text-[#00e5ff] font-mono bg-[#00e5ff]/15 px-2 py-0.5 rounded-full border border-[#00e5ff]/40 font-bold">
-									{aspectRatio === "9:16" ? `${shortsCount} Shorts (35-40s)` : "1 Long Video (16:9)"}
+									{aspectRatio === "9:16"
+										? highlightClips.length > 0
+											? `${highlightClips.length} Short${highlightClips.length > 1 ? "s" : ""} (35-40s)`
+											: `Max ${shortsCount} Shorts`
+										: "1 Long Video (16:9)"}
 								</span>
 							</div>
 
@@ -651,15 +655,18 @@ export default function CapCutInspector({
 									}`}
 								>
 									<Smartphone className="w-3.5 h-3.5" />
-									<span>{shortsCount} Shorts (9:16)</span>
+									<span>Max {shortsCount} Shorts</span>
 								</button>
 							</div>
 
-							{/* Shorts Count Selector (Choose 1..8 Best Moment Shorts, Default 5) */}
+							{/* Shorts Max Selector (1..8; creates fewer automatically if video only has 1 moment) */}
 							{aspectRatio === "9:16" && setShortsCount && (
 								<div className="flex items-center justify-between gap-2 bg-[#0c1017] px-2 py-1.5 rounded-lg border border-[#1f2b3a]">
-									<span className="text-[9.5px] font-semibold text-slate-300 shrink-0">
-										কতটি Short (Best Moments):
+									<span
+										className="text-[9.5px] font-semibold text-slate-300 shrink-0"
+										title="ভিডিওতে ১টি মুহূর্ত থাকলে ১টিই তৈরি হবে; বেশি থাকলে সর্বোচ্চ এই সংখ্যা পর্যন্ত বানাবে"
+									>
+										সর্বোচ্চ Short (Max):
 									</span>
 									<div className="flex items-center gap-1">
 										{[1, 2, 3, 4, 5, 6, 8].map((cnt) => (
@@ -677,7 +684,7 @@ export default function CapCutInspector({
 														? "bg-[#00e5ff] text-black shadow"
 														: "bg-[#151d29] text-slate-300 hover:bg-[#1f2c3d] hover:text-white"
 												}`}
-												title={`${cnt}টি সেরা মুহূর্তের Short (35-40s) তৈরি করুন`}
+												title={`ভিডিও অনুযায়ী ১ থেকে সর্বোচ্চ ${cnt}টি Short (35-40s) তৈরি করুন`}
 											>
 												{cnt}
 											</button>
