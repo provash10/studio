@@ -6,11 +6,13 @@ import CapCutMediaLibrary from "@/components/CapCutMediaLibrary";
 import CapCutPlayer from "@/components/CapCutPlayer";
 import CapCutInspector from "@/components/CapCutInspector";
 import { CheckCircle2, FolderOpen, X } from "lucide-react";
-import { uploadMultipleAssets, uploadSingleAsset, sumTimelineDuration } from "@/lib/mediaUtils";
+import { uploadMultipleAssets, uploadSingleAsset, sumTimelineDuration, maxLayerDuration, createCanvasLayerItem } from "@/lib/mediaUtils";
 
 export default function SportsPage() {
 	const [mediaItems, setMediaItems] = useState([]);
 	const [timelineClips, setTimelineClips] = useState([]);
+	const [canvasComposeMode, setCanvasComposeMode] = useState("layers");
+	const [selectedLayerId, setSelectedLayerId] = useState(null);
 	const [videoFilename, setVideoFilename] = useState(null);
 	const [videoUrl, setVideoUrl] = useState(null);
 	const [videoTitle, setVideoTitle] = useState("");
@@ -140,7 +142,8 @@ export default function SportsPage() {
 		}
 	};
 
-	const syncPrimaryFromClips = (clips) => {
+	const syncPrimaryFromClips = (clips, modeOverride) => {
+		const activeMode = modeOverride || canvasComposeMode;
 		if (!clips || clips.length === 0) {
 			setVideoFilename(null);
 			setVideoUrl(null);
@@ -148,29 +151,55 @@ export default function SportsPage() {
 			setDuration(0);
 			return;
 		}
-		const first = clips[0];
-		setVideoFilename(first.filename);
-		setVideoUrl(first.url);
-		setVideoTitle(clips.length > 1 ? `${first.title} (+${clips.length - 1})` : first.title);
-		setDuration(Number(sumTimelineDuration(clips).toFixed(2)));
+		const primary =
+			activeMode !== "sequence"
+				? clips.find((c) => c.type === "video") || clips[0]
+				: clips[0];
+		setVideoFilename(primary.filename);
+		setVideoUrl(primary.url);
+		setVideoTitle(clips.length > 1 ? `${primary.title} (+${clips.length - 1})` : primary.title);
+		setDuration(
+			Number(
+				(activeMode !== "sequence" ? maxLayerDuration(clips) : sumTimelineDuration(clips)).toFixed(2),
+			),
+		);
+	};
+
+	const handleChangeComposeMode = (mode) => {
+		setCanvasComposeMode(mode);
+		syncPrimaryFromClips(timelineClips, mode);
 	};
 
 	const handleAddClipToTimeline = (mediaItem) => {
 		if (!mediaItem) return;
-		const nextClips = [
-			...timelineClips,
-			{ ...mediaItem, clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, mediaId: mediaItem.id },
-		];
+		const wasEmpty = timelineClips.length === 0;
+		const newClip = createCanvasLayerItem(mediaItem, timelineClips.length);
+		const nextClips = [...timelineClips, newClip];
 		setTimelineClips(nextClips);
 		syncPrimaryFromClips(nextClips);
+		setSelectedLayerId(newClip.clipId);
 		setProcessedVideoUrl(null);
 		setPreviewMode("raw");
+		if (wasEmpty && mediaItem.type === "video") {
+			setVideoScale(100);
+			setVideoPosition({ x: 0, y: 0 });
+			setTrimStart(0);
+			setTrimEnd(mediaItem.duration || 32);
+			setHighlightClips([]);
+			setHighlightDetectSource("");
+			handleDetectHighlights(mediaItem.filename, aspectRatio === "9:16" ? "short" : "long", mediaItem.title);
+		}
+	};
+
+	const handleUpdateTimelineClip = (clipId, patch) => {
+		setTimelineClips((prev) => prev.map((c) => (c.clipId === clipId ? { ...c, ...patch } : c)));
 	};
 
 	const handleRemoveTimelineClip = (clipId) => {
 		const nextClips = timelineClips.filter((c) => c.clipId !== clipId);
 		setTimelineClips(nextClips);
 		syncPrimaryFromClips(nextClips);
+		setSelectedLayerId((prev) => (prev === clipId ? null : prev));
 		setCurrentTime(0);
 		setSeekTime(null);
 	};
@@ -275,36 +304,11 @@ export default function SportsPage() {
 
 		setIsUploading(true);
 		setErrorMessage("");
-		setProcessedVideoUrl(null);
-		setProcessedFilename(null);
-		setShortResults([]);
-		setPreviewMode("raw");
-		setCurrentTime(0);
-		setSeekTime(null);
 
 		try {
 			const uploaded = await uploadMultipleAssets(files);
 			if (uploaded.length === 0) return;
-			const isFirst = timelineClips.length === 0;
-			const newClips = uploaded.map((item) => ({
-				...item,
-				clipId: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-				mediaId: item.id,
-			}));
-			const merged = [...timelineClips, ...newClips];
 			setMediaItems((prev) => [...prev, ...uploaded]);
-			setTimelineClips(merged);
-			syncPrimaryFromClips(merged);
-
-			if (isFirst && uploaded[0].type === "video") {
-				setVideoScale(100);
-				setVideoPosition({ x: 0, y: 0 });
-				setTrimStart(0);
-				setTrimEnd(uploaded[0].duration || 32);
-				setHighlightClips([]);
-				setHighlightDetectSource("");
-				handleDetectHighlights(uploaded[0].filename, aspectRatio === "9:16" ? "short" : "long", uploaded[0].title);
-			}
 		} catch (err) {
 			setErrorMessage(err.message);
 		} finally {
@@ -322,10 +326,11 @@ export default function SportsPage() {
 			duration: 36.22,
 			hasAudio: true,
 		};
-		const clipItem = { ...sampleItem, clipId: `clip_sample_${Date.now()}`, mediaId: sampleItem.id };
+		const clipItem = createCanvasLayerItem(sampleItem, 0);
 		setMediaItems((prev) => [sampleItem, ...prev.filter((m) => m.filename !== "sample_crash.mp4")]);
 		setTimelineClips([clipItem]);
 		syncPrimaryFromClips([clipItem]);
+		setSelectedLayerId(clipItem.clipId);
 		setProcessedVideoUrl(null);
 		setProcessedFilename(null);
 		setShortResults([]);
@@ -422,7 +427,7 @@ export default function SportsPage() {
 		setShortResults([]);
 
 		try {
-			// If user built a multi-clip / image sequence (e.g. 2 clips or image + video), render via unified stitcher into Documents/Studio/Sports!
+			// If user added 2+ items or images (layers or sequence), render via unified compositor into Documents/Studio/Sports!
 			if (timelineClips.length > 1 || timelineClips[0]?.type === "image") {
 				setCreatingStatus(`(${timelineClips.length}টি ক্লিপ/ছবি) Sports শর্ট তৈরি ও Documents/Studio/Sports-এ সেভ হচ্ছে...`);
 				const seqRes = await fetch("/api/process", {
@@ -433,12 +438,8 @@ export default function SportsPage() {
 						outputSubfolder: "Sports",
 						aspectRatio,
 						resolution,
-						timelineClips: timelineClips.map((c) => ({
-							filename: c.filename,
-							type: c.type,
-							duration: c.duration,
-							hasAudio: c.hasAudio,
-						})),
+						canvasComposeMode,
+						timelineClips,
 						videoScale,
 						videoPosition,
 						bottomMedia,
@@ -672,6 +673,10 @@ export default function SportsPage() {
 						onUpdateTimelineClipDuration={handleUpdateTimelineClipDuration}
 						onDeleteMediaItem={handleDeleteMediaItem}
 						onUseAsBottomMedia={handleUseAsBottomMedia}
+						canvasComposeMode={canvasComposeMode}
+						setCanvasComposeMode={handleChangeComposeMode}
+						selectedLayerId={selectedLayerId}
+						onSelectLayer={setSelectedLayerId}
 						uploadedVideo={videoUrl}
 						videoTitle={videoTitle}
 						duration={duration}
@@ -805,6 +810,12 @@ export default function SportsPage() {
 						category="sports"
 						bottomMedia={bottomMedia}
 						timelineClips={timelineClips}
+						canvasComposeMode={canvasComposeMode}
+						selectedLayerId={selectedLayerId}
+						onSelectLayer={setSelectedLayerId}
+						onUpdateTimelineClip={handleUpdateTimelineClip}
+						onMoveTimelineClip={handleMoveTimelineClip}
+						onRemoveTimelineClip={handleRemoveTimelineClip}
 					/>
 				</div>
 

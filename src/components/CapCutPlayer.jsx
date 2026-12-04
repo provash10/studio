@@ -30,11 +30,11 @@ export default function CapCutPlayer({
 	contrast = 1.05,
 	saturation = 1.08,
 	muteOriginalAudio = true,
-	videoScale = 94,
+	videoScale = 100,
 	setVideoScale,
 	videoPosition = { x: 0, y: 0 },
 	setVideoPosition,
-	defaultVideoScale = 94,
+	defaultVideoScale = 100,
 	textOverlay = "",
 	showTextOverlay = false,
 	textPosition = { x: 50, y: 12 },
@@ -79,9 +79,16 @@ export default function CapCutPlayer({
 	category = "main",
 	bottomMedia = { enabled: false, url: null, type: "image", mute: true },
 	timelineClips = [],
+	canvasComposeMode = "layers",
+	selectedLayerId = null,
+	onSelectLayer,
+	onUpdateTimelineClip,
+	onMoveTimelineClip,
+	onRemoveTimelineClip,
 }) {
 	const videoRef = useRef(null);
 	const bottomVideoRef = useRef(null);
+	const layerVideoRefs = useRef({});
 	const voiceAudioRef = useRef(null);
 	const bgmAudioRef = useRef(null);
 	const canvasRef = useRef(null);
@@ -97,6 +104,12 @@ export default function CapCutPlayer({
 	const interactionRef = useRef(null);
 	const [activeClipIndex, setActiveClipIndex] = useState(0);
 	const imageLocalTimeRef = useRef(0);
+	const [internalSelectedLayerId, setInternalSelectedLayerId] = useState(null);
+	const activeSelectedLayerId = onSelectLayer ? selectedLayerId : internalSelectedLayerId;
+	const selectLayer = (id) => {
+		if (onSelectLayer) onSelectLayer(id);
+		else setInternalSelectedLayerId(id);
+	};
 
 	// Drag event handlers for positioning text overlay
 	const handleTextMouseDown = (e) => {
@@ -200,8 +213,20 @@ export default function CapCutPlayer({
 
 	const isCopyrightFreeActive = previewMode === "copyright_free" && Boolean(processedVideoUrl);
 	const hasBottomSlot = Boolean(bottomMedia?.enabled && bottomMedia?.url && !isCopyrightFreeActive);
+	const isLayerCanvas =
+		!isCopyrightFreeActive &&
+		canvasComposeMode !== "sequence" &&
+		Array.isArray(timelineClips) &&
+		timelineClips.length > 0;
+	const primaryLayerClockClip = (() => {
+		if (!isLayerCanvas) return null;
+		const vids = timelineClips.filter((c) => c.type === "video");
+		const pool = vids.length > 0 ? vids : timelineClips;
+		return pool.reduce((best, cur) => ((Number(cur.duration) || 4) >= (Number(best?.duration) || 0) ? cur : best), pool[0]);
+	})();
 	const isMultiSequence =
 		!isCopyrightFreeActive &&
+		!isLayerCanvas &&
 		Array.isArray(timelineClips) &&
 		(timelineClips.length > 1 || timelineClips[0]?.type === "image");
 	const sequenceSegments = (() => {
@@ -216,13 +241,22 @@ export default function CapCutPlayer({
 	})();
 	const safeClipIdx = isMultiSequence ? Math.min(activeClipIndex, Math.max(0, sequenceSegments.length - 1)) : 0;
 	const curSeqClip = isMultiSequence ? sequenceSegments[safeClipIdx] : null;
-	const currentClipIsImage = Boolean(isMultiSequence && curSeqClip?.type === "image");
+	const currentClipIsImage = Boolean(
+		isMultiSequence ? curSeqClip?.type === "image" : (isLayerCanvas && primaryLayerClockClip?.type !== "video"),
+	);
 	const activeVideoSrc = isCopyrightFreeActive
 		? processedVideoUrl
+		: isLayerCanvas
+		? (primaryLayerClockClip?.url || timelineClips[0]?.url || videoUrl)
 		: isMultiSequence
 		? (curSeqClip?.url || videoUrl)
 		: videoUrl;
-	const sequenceTotalDur = isMultiSequence && sequenceSegments.length > 0
+	const layerTotalDur = isLayerCanvas
+		? Math.max(1, Number(primaryLayerClockClip?.duration) || Number(duration) || 4)
+		: duration;
+	const sequenceTotalDur = isLayerCanvas
+		? layerTotalDur
+		: isMultiSequence && sequenceSegments.length > 0
 		? sequenceSegments[sequenceSegments.length - 1].endOffset
 		: duration;
 	const displayDuration = isCopyrightFreeActive && previewDuration > 0 ? previewDuration : sequenceTotalDur;
@@ -267,10 +301,27 @@ export default function CapCutPlayer({
 			onStopSampleAudio();
 		}
 
-		const curTime = videoRef.current ? videoRef.current.currentTime : 0;
+		const primaryEl = isLayerCanvas
+			? (layerVideoRefs.current[primaryLayerClockClip?.clipId] || null)
+			: videoRef.current;
+		const curTime = primaryEl ? primaryEl.currentTime : 0;
 		const effectiveRate = Number(videoSpeed) || 1.0;
 		if (videoRef.current) {
 			videoRef.current.playbackRate = effectiveRate;
+		}
+		if (isLayerCanvas) {
+			timelineClips.forEach((l) => {
+				if (l.type !== "video") return;
+				const el = layerVideoRefs.current[l.clipId];
+				if (!el) return;
+				el.playbackRate = effectiveRate;
+				el.muted = Boolean(muteOriginalAudio || l.mute === true);
+				if (shouldPlay) {
+					el.play().catch(() => {});
+				} else {
+					el.pause();
+				}
+			});
 		}
 
 		// 1. Synchronized Voiceover Audio (aligned cleanly to trimStart and video duration, never re-looping)
@@ -335,18 +386,21 @@ export default function CapCutPlayer({
 		}
 	}, [timelineClips.length, isMultiSequence]);
 
-	// Image slide clock for multi-clip image segments
+	// Image slide clock for multi-clip image segments OR image-only layer canvas
 	useEffect(() => {
-		if (!isPlaying || !currentClipIsImage || !curSeqClip) return;
+		if (!isPlaying || !currentClipIsImage) return;
+		const segDur = isLayerCanvas ? layerTotalDur : (curSeqClip?.duration || 4);
+		const segOffset = isLayerCanvas ? 0 : (curSeqClip?.startOffset || 0);
+		if (!isLayerCanvas && !curSeqClip) return;
 		const rate = Number(videoSpeed) || 1.0;
 		const interval = setInterval(() => {
 			imageLocalTimeRef.current += 0.05 * rate;
-			const globalPos = curSeqClip.startOffset + Math.min(curSeqClip.duration, imageLocalTimeRef.current);
+			const globalPos = segOffset + Math.min(segDur, imageLocalTimeRef.current);
 			if (onTimeUpdate) onTimeUpdate(globalPos);
-			if (imageLocalTimeRef.current >= curSeqClip.duration) {
+			if (imageLocalTimeRef.current >= segDur) {
 				clearInterval(interval);
 				imageLocalTimeRef.current = 0;
-				if (safeClipIdx + 1 < sequenceSegments.length) {
+				if (!isLayerCanvas && safeClipIdx + 1 < sequenceSegments.length) {
 					setActiveClipIndex(safeClipIdx + 1);
 				} else {
 					setIsPlaying(false);
@@ -355,12 +409,15 @@ export default function CapCutPlayer({
 			}
 		}, 50);
 		return () => clearInterval(interval);
-	}, [isPlaying, currentClipIsImage, safeClipIdx, curSeqClip, videoSpeed, sequenceSegments.length]);
+	}, [isPlaying, currentClipIsImage, isLayerCanvas, layerTotalDur, safeClipIdx, curSeqClip, videoSpeed, sequenceSegments.length]);
 
 	// Keep audio and video playback rate in lockstep when videoSpeed setting changes
 	useEffect(() => {
 		const rate = Number(videoSpeed) || 1.0;
 		if (videoRef.current) videoRef.current.playbackRate = rate;
+		Object.values(layerVideoRefs.current).forEach((el) => {
+			if (el) el.playbackRate = rate;
+		});
 		if (voiceAudioRef.current) {
 			voiceAudioRef.current.playbackRate = getVoiceSyncMetrics().voiceRate;
 		}
@@ -368,19 +425,28 @@ export default function CapCutPlayer({
 	}, [videoSpeed, duration, autoTrim40s, trimStart, trimEnd]);
 
 	useEffect(() => {
-		if (videoRef.current && seekTime !== null) {
-			videoRef.current.currentTime = seekTime;
-			if (voiceAudioRef.current && !isCopyrightFreeActive) {
-				const { timeScale } = getVoiceSyncMetrics();
-				const targetAudioTime = Math.max(0, (seekTime - voiceOffsetBase) * timeScale);
-				const vDur = voiceAudioRef.current.duration;
-				if (!Number.isFinite(vDur) || targetAudioTime < vDur) {
-					voiceAudioRef.current.currentTime = targetAudioTime;
+		if (seekTime === null) return;
+		if (isLayerCanvas) {
+			imageLocalTimeRef.current = seekTime;
+			Object.values(layerVideoRefs.current).forEach((el) => {
+				if (el) {
+					const dur = Number(el.duration) || 0;
+					el.currentTime = dur > 0 ? Math.min(dur - 0.05, seekTime % dur) : seekTime;
 				}
+			});
+		} else if (videoRef.current) {
+			videoRef.current.currentTime = seekTime;
+		}
+		if (voiceAudioRef.current && !isCopyrightFreeActive) {
+			const { timeScale } = getVoiceSyncMetrics();
+			const targetAudioTime = Math.max(0, (seekTime - voiceOffsetBase) * timeScale);
+			const vDur = voiceAudioRef.current.duration;
+			if (!Number.isFinite(vDur) || targetAudioTime < vDur) {
+				voiceAudioRef.current.currentTime = targetAudioTime;
 			}
-			if (bgmAudioRef.current && bgmAudioRef.current.duration && !isCopyrightFreeActive) {
-				bgmAudioRef.current.currentTime = seekTime % bgmAudioRef.current.duration;
-			}
+		}
+		if (bgmAudioRef.current && bgmAudioRef.current.duration && !isCopyrightFreeActive) {
+			bgmAudioRef.current.currentTime = seekTime % bgmAudioRef.current.duration;
 		}
 	}, [seekTime]);
 
@@ -398,6 +464,12 @@ export default function CapCutPlayer({
 	}, [previewMode, processedVideoUrl]);
 
 	const togglePlay = () => {
+		if (isLayerCanvas) {
+			const nextPlay = !isPlaying;
+			setIsPlaying(nextPlay);
+			syncAudios(nextPlay);
+			return;
+		}
 		if (currentClipIsImage) {
 			const nextPlay = !isPlaying;
 			setIsPlaying(nextPlay);
@@ -421,11 +493,80 @@ export default function CapCutPlayer({
 			setPreviewMode("copyright_free");
 		}
 		syncAudios(false);
+		if (isLayerCanvas) {
+			imageLocalTimeRef.current = 0;
+			Object.values(layerVideoRefs.current).forEach((el) => {
+				if (el) el.currentTime = 0;
+			});
+			if (onTimeUpdate) onTimeUpdate(0);
+			setIsPlaying(true);
+			syncAudios(true);
+			return;
+		}
 		if (videoRef.current) {
 			videoRef.current.currentTime = 0;
 			videoRef.current.play().catch(() => {});
 			setIsPlaying(true);
 		}
+	};
+
+	const startCanvasLayerDrag = (layer, e) => {
+		if (!canvasRef.current || !onUpdateTimelineClip) return;
+		e.stopPropagation();
+		e.preventDefault();
+		selectLayer(layer.clipId);
+		const pt0 = getClientXY(e);
+		const startX = Number(layer.x) ?? 50;
+		const startY = Number(layer.y) ?? 50;
+		const onMove = (ev) => {
+			if (!canvasRef.current) return;
+			const pt = getClientXY(ev);
+			const rect = canvasRef.current.getBoundingClientRect();
+			const nx = Math.max(0, Math.min(100, Number((startX + ((pt.x - pt0.x) / Math.max(1, rect.width)) * 100).toFixed(1))));
+			const ny = Math.max(0, Math.min(100, Number((startY + ((pt.y - pt0.y) / Math.max(1, rect.height)) * 100).toFixed(1))));
+			onUpdateTimelineClip(layer.clipId, { x: nx, y: ny });
+		};
+		const onEnd = () => {
+			window.removeEventListener("mousemove", onMove);
+			window.removeEventListener("mouseup", onEnd);
+			window.removeEventListener("touchmove", onMove);
+			window.removeEventListener("touchend", onEnd);
+		};
+		window.addEventListener("mousemove", onMove);
+		window.addEventListener("mouseup", onEnd);
+		window.addEventListener("touchmove", onMove, { passive: true });
+		window.addEventListener("touchend", onEnd);
+	};
+
+	const startCanvasLayerResize = (layer, e, corner = "se") => {
+		if (!canvasRef.current || !onUpdateTimelineClip) return;
+		e.stopPropagation();
+		e.preventDefault();
+		selectLayer(layer.clipId);
+		const pt0 = getClientXY(e);
+		const startScale = Math.max(10, Math.min(150, Number(layer.scale) || 55));
+		const xSign = corner.includes("w") ? -1 : 1;
+		const ySign = corner.includes("n") ? -1 : 1;
+		const onMove = (ev) => {
+			if (!canvasRef.current) return;
+			const pt = getClientXY(ev);
+			const rect = canvasRef.current.getBoundingClientRect();
+			const dxPct = (((pt.x - pt0.x) * xSign) / Math.max(1, rect.width)) * 160;
+			const dyPct = (((pt.y - pt0.y) * ySign) / Math.max(1, rect.height)) * 120;
+			const delta = Math.abs(dxPct) >= Math.abs(dyPct) ? dxPct : dyPct;
+			const nextScale = Math.max(10, Math.min(150, Math.round(startScale + delta)));
+			onUpdateTimelineClip(layer.clipId, { scale: nextScale, heightPct: null, fit: "contain" });
+		};
+		const onEnd = () => {
+			window.removeEventListener("mousemove", onMove);
+			window.removeEventListener("mouseup", onEnd);
+			window.removeEventListener("touchmove", onMove);
+			window.removeEventListener("touchend", onEnd);
+		};
+		window.addEventListener("mousemove", onMove);
+		window.addEventListener("mouseup", onEnd);
+		window.addEventListener("touchmove", onMove, { passive: true });
+		window.addEventListener("touchend", onEnd);
 	};
 
 	const formatCapCutTimecode = (seconds) => {
@@ -643,8 +784,60 @@ export default function CapCutPlayer({
 						</div>
 					)}
 
-					{/* Compact CapCut-Style Zoom & Framing Controls (Active in Raw Edit Mode across ALL categories) */}
-					{activeVideoSrc && !isCopyrightFreeActive && setVideoScale && (
+					{/* Compact CapCut-Style Zoom & Framing Controls (Operates on Active Layer in Layers Mode, or Main Video in Sequence Mode) */}
+					{activeVideoSrc && !isCopyrightFreeActive && (isLayerCanvas ? (() => {
+						const targetLayer = timelineClips.find((l) => l.clipId === activeSelectedLayerId) || timelineClips[0];
+						if (!targetLayer || !onUpdateTimelineClip) return null;
+						const curScale = Math.round(Number(targetLayer.scale) || 100);
+						return (
+							<div className="flex items-center bg-[#1c1d22] px-1 py-0.5 rounded border border-[#2b2d35] gap-1 ml-1">
+								<button
+									type="button"
+									onClick={() =>
+										onUpdateTimelineClip(targetLayer.clipId, {
+											scale: Math.max(10, curScale - 5),
+											heightPct: null,
+											fit: "contain",
+										})
+									}
+									className="w-4 h-4 rounded bg-[#252730] hover:bg-[#323542] text-slate-200 font-bold text-[10px] flex items-center justify-center cursor-pointer"
+									title="ছোট করুন (-5%)"
+								>
+									−
+								</button>
+								<button
+									type="button"
+									onClick={() =>
+										onUpdateTimelineClip(targetLayer.clipId, {
+											x: 50,
+											y: 50,
+											scale: 100,
+											heightPct: 100,
+											fit: "contain",
+										})
+									}
+									className="px-1.5 text-[10px] font-mono font-bold text-[#00e5ff] hover:text-white cursor-pointer"
+									title="সিলেক্ট করা লেয়ার রিসেট (100%)"
+								>
+									{curScale}%
+								</button>
+								<button
+									type="button"
+									onClick={() =>
+										onUpdateTimelineClip(targetLayer.clipId, {
+											scale: Math.min(150, curScale + 5),
+											heightPct: null,
+											fit: "contain",
+										})
+									}
+									className="w-4 h-4 rounded bg-[#252730] hover:bg-[#323542] text-slate-200 font-bold text-[10px] flex items-center justify-center cursor-pointer"
+									title="বড় করুন (+5%)"
+								>
+									+
+								</button>
+							</div>
+						);
+					})() : setVideoScale && (
 						<div className="flex items-center bg-[#1c1d22] px-1 py-0.5 rounded border border-[#2b2d35] gap-1 ml-1">
 							<button
 								type="button"
@@ -691,7 +884,7 @@ export default function CapCutPlayer({
 								</button>
 							)}
 						</div>
-					)}
+					))}
 				</div>
 
 				{/* Primary Action Buttons */}
@@ -740,14 +933,16 @@ export default function CapCutPlayer({
 			{/* Center Viewport (Clips outer workspace cleanly while allowing CapCut unclipped video spillover + dim mask inside) */}
 			<div
 				ref={viewportRef}
+				onMouseDown={() => selectLayer(null)}
 				onMouseEnter={() => setIsHoveringCanvas(true)}
 				onMouseLeave={() => setIsHoveringCanvas(false)}
 				className="flex-1 relative flex items-center justify-center p-3 bg-[#0c0d10] overflow-hidden"
 			>
 				<div
 					ref={canvasRef}
+					onMouseDown={() => selectLayer(null)}
 					onDoubleClick={() => {
-						if (activeVideoSrc && !isCopyrightFreeActive) resetVideoFraming();
+						if (activeVideoSrc && !isCopyrightFreeActive && !isLayerCanvas) resetVideoFraming();
 					}}
 					className={`relative bg-black flex flex-col items-center justify-center shadow-2xl transition-all duration-200 border border-[#232429] mx-auto ${
 						activeVideoSrc && !isCopyrightFreeActive && !hasBottomSlot ? "overflow-visible" : "overflow-hidden"
@@ -794,6 +989,266 @@ export default function CapCutPlayer({
 							<p className="text-xs font-bold text-[#00e5ff]">ভিডিও আপলোড হচ্ছে...</p>
 							<p className="text-[10px] text-slate-400">মেটাডেটা ও প্লেয়ার তৈরি হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন</p>
 						</div>
+					) : isLayerCanvas ? (
+						<>
+							{/* Unified Equal CapCut Canvas Layers (Click any item to select, drag, resize, bring above/below, preset 100%/80%/20% or remove) */}
+							{timelineClips.map((layer, lIdx) => {
+								const isSelected = activeSelectedLayerId === layer.clipId;
+								const isTopMost = lIdx === timelineClips.length - 1;
+								const isClockMaster = primaryLayerClockClip?.clipId === layer.clipId;
+								const curY = Number(layer.y) ?? 50;
+								const showToolbarBelow = curY < 22;
+								const hasCustomH = Boolean(layer.heightPct);
+								return (
+									<div
+										key={layer.clipId || lIdx}
+										onMouseDown={(e) => startCanvasLayerDrag(layer, e)}
+										onTouchStart={(e) => startCanvasLayerDrag(layer, e)}
+										style={{
+											position: "absolute",
+											left: `${Number(layer.x) ?? 50}%`,
+											top: `${curY}%`,
+											width: `${Math.max(10, Math.min(150, Number(layer.scale) ?? 100))}%`,
+											height: hasCustomH ? `${Math.max(10, Math.min(100, Number(layer.heightPct)))}%` : "auto",
+											opacity: (layer.opacity ?? 100) / 100,
+											transform: "translate(-50%, -50%)",
+											zIndex: 10 + lIdx,
+										}}
+										className={`cursor-grab active:cursor-grabbing select-none overflow-visible ${
+											isSelected
+												? "ring-2 ring-[#00e5ff] shadow-2xl"
+												: "hover:ring-1 hover:ring-dashed hover:ring-[#00e5ff]/75"
+										}`}
+									>
+										<div className={`w-full ${hasCustomH ? "h-full" : "h-auto"} overflow-hidden rounded-[2px]`}>
+											{layer.type === "video" ? (
+												<video
+													ref={(el) => {
+														if (el) layerVideoRefs.current[layer.clipId] = el;
+														else delete layerVideoRefs.current[layer.clipId];
+														if (isClockMaster && el) videoRef.current = el;
+													}}
+													src={layer.url}
+													muted={Boolean(muteOriginalAudio || layer.mute === true)}
+													loop={!isClockMaster}
+													playsInline
+													style={{
+														filter: liveFilter,
+														transform: mirror ? "scaleX(-1)" : undefined,
+													}}
+													onLoadedMetadata={(e) => {
+														const el = e.currentTarget;
+														el.playbackRate = Number(videoSpeed) || 1.0;
+														if (isClockMaster && onDurationChange && Number.isFinite(el.duration) && el.duration > 0) {
+															onDurationChange(el.duration);
+														}
+													}}
+													onTimeUpdate={(e) => {
+														if (!isClockMaster || !onTimeUpdate) return;
+														const t = e.currentTarget.currentTime;
+														onTimeUpdate(t);
+														if (voiceAudioRef.current && isPlaying) {
+															const vDur = voiceAudioRef.current.duration;
+															const { timeScale } = getVoiceSyncMetrics();
+															const targetAudioTime = Math.max(0, (t - voiceOffsetBase) * timeScale);
+															if (Number.isFinite(vDur) && vDur > 0 && targetAudioTime >= vDur - 0.08) {
+																if (!voiceAudioRef.current.paused) voiceAudioRef.current.pause();
+															} else if (!voiceAudioRef.current.ended && !voiceAudioRef.current.seeking) {
+																const diff = Math.abs((voiceAudioRef.current.currentTime || 0) - targetAudioTime);
+																if (diff > 1.25) voiceAudioRef.current.currentTime = targetAudioTime;
+															}
+														}
+													}}
+													onEnded={() => {
+														if (!isClockMaster) return;
+														setIsPlaying(false);
+														syncAudios(false);
+													}}
+													className={`w-full ${hasCustomH ? `h-full ${layer.fit === "cover" ? "object-cover" : "object-contain"}` : "h-auto"} block pointer-events-none`}
+												/>
+											) : (
+												<img
+													src={layer.url}
+													alt={layer.title || "Canvas Media"}
+													style={{
+														filter: liveFilter,
+														transform: mirror ? "scaleX(-1)" : undefined,
+													}}
+													className={`w-full ${hasCustomH ? `h-full ${layer.fit === "cover" ? "object-cover" : "object-contain"}` : "h-auto"} block pointer-events-none`}
+												/>
+											)}
+										</div>
+
+										{isSelected && (
+											<>
+												{/* Floating Quick-Control Toolbar OUTSIDE the selected box so the picture stays clean */}
+												<div
+													onMouseDown={(e) => e.stopPropagation()}
+													onTouchStart={(e) => e.stopPropagation()}
+													style={showToolbarBelow ? { top: "calc(100% + 6px)" } : { bottom: "calc(100% + 6px)" }}
+													className="absolute left-1/2 -translate-x-1/2 z-50 bg-[#0d1016]/95 border border-[#00e5ff]/70 rounded-full px-1.5 py-0.5 shadow-xl flex items-center gap-0.5 whitespace-nowrap backdrop-blur-md"
+												>
+													{timelineClips.length > 1 && onMoveTimelineClip && (
+														<>
+															<button
+																type="button"
+																disabled={isTopMost}
+																onClick={() => onMoveTimelineClip(layer.clipId, 1)}
+																className="px-1.5 py-0.5 rounded-full hover:bg-fuchsia-600/80 text-white disabled:opacity-30 text-[8.5px] font-bold cursor-pointer"
+																title="ওপরে আনুন (Bring Forward)"
+															>
+																▲
+															</button>
+															<button
+																type="button"
+																disabled={lIdx === 0}
+																onClick={() => onMoveTimelineClip(layer.clipId, -1)}
+																className="px-1.5 py-0.5 rounded-full hover:bg-slate-600 text-white disabled:opacity-30 text-[8.5px] font-bold cursor-pointer"
+																title="নিচে পাঠান (Send Back)"
+															>
+																▼
+															</button>
+														</>
+													)}
+													{onUpdateTimelineClip && (
+														<>
+															<button
+																type="button"
+																onClick={() => onUpdateTimelineClip(layer.clipId, { x: 50, y: 50, scale: 100, heightPct: 100, fit: "cover" })}
+																className="px-1.5 py-0.5 rounded-full hover:bg-[#00e5ff] hover:text-black text-[#00e5ff] text-[8.5px] font-bold cursor-pointer"
+																title="পুরো ১০০% পর্দা জুড়ে দিন"
+															>
+																100%
+															</button>
+															<button
+																type="button"
+																onClick={() => onUpdateTimelineClip(layer.clipId, { x: 50, y: 10, scale: 100, heightPct: 20, fit: "cover" })}
+																className="px-1.5 py-0.5 rounded-full hover:bg-slate-700 text-slate-200 text-[8.5px] font-bold cursor-pointer"
+																title="উপরে ২০%"
+															>
+																Top20
+															</button>
+															<button
+																type="button"
+																onClick={() => onUpdateTimelineClip(layer.clipId, { x: 50, y: 90, scale: 100, heightPct: 20, fit: "cover" })}
+																className="px-1.5 py-0.5 rounded-full hover:bg-slate-700 text-slate-200 text-[8.5px] font-bold cursor-pointer"
+																title="নিচে ২০%"
+															>
+																Bot20
+															</button>
+															<button
+																type="button"
+																onClick={() => onUpdateTimelineClip(layer.clipId, { x: 50, y: 40, scale: 100, heightPct: 80, fit: "cover" })}
+																className="px-1.5 py-0.5 rounded-full hover:bg-slate-700 text-slate-200 text-[8.5px] font-bold cursor-pointer"
+																title="উপরে ৮০%"
+															>
+																Top80
+															</button>
+															<button
+																type="button"
+																onClick={() => onUpdateTimelineClip(layer.clipId, { x: 50, y: 60, scale: 100, heightPct: 80, fit: "cover" })}
+																className="px-1.5 py-0.5 rounded-full hover:bg-slate-700 text-slate-200 text-[8.5px] font-bold cursor-pointer"
+																title="নিচে ৮০%"
+															>
+																Bot80
+															</button>
+															{layer.type === "video" && (
+																<button
+																	type="button"
+																	onClick={() => onUpdateTimelineClip(layer.clipId, { mute: layer.mute === false })}
+																	className="px-1 py-0.5 rounded-full hover:bg-slate-700 text-slate-200 text-[8.5px] cursor-pointer"
+																	title="সাউন্ড মিউট/চালু"
+																>
+																	{layer.mute === true ? "🔇" : "🔊"}
+																</button>
+															)}
+														</>
+													)}
+													{onRemoveTimelineClip && (
+														<button
+															type="button"
+															onClick={() => onRemoveTimelineClip(layer.clipId)}
+															className="px-1.5 py-0.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[8.5px] font-bold cursor-pointer ml-0.5"
+															title="পর্দা থেকে সরান"
+														>
+															✕
+														</button>
+													)}
+												</div>
+
+												{/* 4 CapCut-Style Corner Resize Handles */}
+												{onUpdateTimelineClip && (
+													<>
+														<div
+															onMouseDown={(e) => startCanvasLayerResize(layer, e, "nw")}
+															onTouchStart={(e) => startCanvasLayerResize(layer, e, "nw")}
+															className="absolute -top-1.5 -left-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nwse-resize"
+														/>
+														<div
+															onMouseDown={(e) => startCanvasLayerResize(layer, e, "ne")}
+															onTouchStart={(e) => startCanvasLayerResize(layer, e, "ne")}
+															className="absolute -top-1.5 -right-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nesw-resize"
+														/>
+														<div
+															onMouseDown={(e) => startCanvasLayerResize(layer, e, "sw")}
+															onTouchStart={(e) => startCanvasLayerResize(layer, e, "sw")}
+															className="absolute -bottom-1.5 -left-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nesw-resize"
+														/>
+														<div
+															onMouseDown={(e) => startCanvasLayerResize(layer, e, "se")}
+															onTouchStart={(e) => startCanvasLayerResize(layer, e, "se")}
+															className="absolute -bottom-1.5 -right-1.5 z-40 w-3 h-3 rounded-full bg-white border-2 border-[#00e5ff] shadow cursor-nwse-resize"
+														/>
+													</>
+												)}
+											</>
+										)}
+									</div>
+								);
+							})}
+
+							{/* Hidden Voice & BGM Sync Audio Elements for Layer Mode */}
+							{voiceoverFileName && (
+								<audio
+									ref={voiceAudioRef}
+									key={voiceoverFileName}
+									src={`/voiceovers/${voiceoverFileName}`}
+									muted={isCopyrightFreeActive}
+									onLoadedMetadata={() => {
+										if (voiceAudioRef.current) {
+											voiceAudioRef.current.playbackRate = getVoiceSyncMetrics().voiceRate;
+										}
+									}}
+									preload="auto"
+								/>
+							)}
+							{bgmTrackName && (
+								<audio
+									ref={bgmAudioRef}
+									key={bgmTrackName}
+									src={`/bgm/${bgmTrackName}`}
+									muted={isCopyrightFreeActive}
+									preload="auto"
+									loop
+								/>
+							)}
+
+							{!isPlaying && (
+								<button
+									type="button"
+									onMouseDown={(e) => e.stopPropagation()}
+									onDoubleClick={(e) => e.stopPropagation()}
+									onClick={(e) => {
+										e.stopPropagation();
+										togglePlay();
+									}}
+									className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[25] w-14 h-14 rounded-full bg-[#00e5ff]/95 hover:scale-110 hover:bg-[#33ebff] transition-all flex items-center justify-center shadow-2xl shadow-cyan-950/80 cursor-pointer opacity-90 hover:opacity-100"
+									title="Play Preview"
+								>
+									<Play className="w-7 h-7 text-black fill-black ml-1" />
+								</button>
+							)}
+						</>
 					) : activeVideoSrc ? (
 						<>
 							{currentClipIsImage ? (
@@ -1324,7 +1779,15 @@ export default function CapCutPlayer({
 					const clickX = e.clientX - rect.left;
 					const ratio = Math.max(0, Math.min(1, clickX / rect.width));
 					const targetTime = ratio * displayDuration;
-					if (isMultiSequence && sequenceSegments.length > 0) {
+					if (isLayerCanvas) {
+						imageLocalTimeRef.current = targetTime;
+						Object.values(layerVideoRefs.current).forEach((el) => {
+							if (el) {
+								const dur = Number(el.duration) || 0;
+								el.currentTime = dur > 0 ? Math.min(dur - 0.05, targetTime % dur) : targetTime;
+							}
+						});
+					} else if (isMultiSequence && sequenceSegments.length > 0) {
 						const idx = sequenceSegments.findIndex((s) => targetTime >= s.startOffset && targetTime <= s.endOffset);
 						const chosen = idx >= 0 ? idx : sequenceSegments.length - 1;
 						const localOffset = Math.max(0, targetTime - sequenceSegments[chosen].startOffset);

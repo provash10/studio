@@ -60,6 +60,10 @@ export default function CapCutMediaLibrary({
 	onUpdateTimelineClipDuration,
 	onDeleteMediaItem,
 	onUseAsBottomMedia,
+	canvasComposeMode = "layers",
+	setCanvasComposeMode,
+	selectedLayerId = null,
+	onSelectLayer,
 	uploadedVideo,
 	videoTitle,
 	duration,
@@ -71,7 +75,7 @@ export default function CapCutMediaLibrary({
 	// Left Side Editing Checklist props
 	blackBgLayer,
 	setBlackBgLayer,
-	videoScale = 94,
+	videoScale = 100,
 	setVideoScale,
 	overlayChroma = true,
 	setOverlayChroma,
@@ -603,7 +607,9 @@ export default function CapCutMediaLibrary({
 												{mediaItems.map((item) => (
 													<div
 														key={item.id}
-														className="relative rounded-md overflow-hidden bg-[#1c1d22] border border-[#00e5ff]/55 aspect-[4/3] flex flex-col justify-between p-1.5 group shadow-md transition-all hover:border-[#00e5ff]"
+														onClick={() => onAddClipToTimeline && onAddClipToTimeline(item)}
+														className="relative rounded-md overflow-hidden bg-[#1c1d22] border border-[#2a3140] hover:border-[#00e5ff] aspect-[4/3] flex flex-col justify-between p-1.5 group shadow-md transition-all cursor-pointer"
+														title="ক্লিক করলেই ক্যানভাসে যাবে"
 													>
 														<div className="flex items-center justify-between z-10">
 															<span className={`text-[8.5px] font-bold px-1.5 py-0.2 rounded ${
@@ -621,8 +627,8 @@ export default function CapCutMediaLibrary({
 																		e.stopPropagation();
 																		if (onDeleteMediaItem) onDeleteMediaItem(item.id);
 																	}}
-																	className="p-1 bg-red-600/85 hover:bg-red-500 text-white rounded transition-colors shadow-sm cursor-pointer z-20"
-																	title="মিডিয়া বিন থেকে মুছুন"
+																	className="p-1 bg-red-600/85 hover:bg-red-500 text-white rounded transition-colors shadow-sm cursor-pointer z-20 opacity-80 group-hover:opacity-100"
+																	title="Import থেকে মুছুন"
 																>
 																	<Trash2 className="w-2.5 h-2.5" />
 																</button>
@@ -631,36 +637,9 @@ export default function CapCutMediaLibrary({
 
 														<div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#1a2930] to-[#12161a]">
 															{item.type === "image" ? (
-																<img src={item.url} alt={item.title} className="w-full h-full object-cover opacity-85" />
+																<img src={item.url} alt={item.title} className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" />
 															) : (
-																<Film className="w-7 h-7 text-[#00e5ff]" />
-															)}
-														</div>
-
-														{/* Hover Actions: + Add Clip to Short | Use as Bottom 20% | Delete */}
-														<div className="absolute inset-0 bg-black/80 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 z-10 p-1.5">
-															<button
-																type="button"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	if (onAddClipToTimeline) onAddClipToTimeline(item);
-																}}
-																className="w-full py-1 px-1 bg-[#00e5ff] hover:bg-[#33ebff] text-black text-[9px] font-extrabold rounded flex items-center justify-center gap-1 cursor-pointer shadow"
-															>
-																<Plus className="w-2.5 h-2.5" />
-																<span>Add to Short</span>
-															</button>
-															{onUseAsBottomMedia && (
-																<button
-																	type="button"
-																	onClick={(e) => {
-																		e.stopPropagation();
-																		onUseAsBottomMedia(item);
-																	}}
-																	className="w-full py-0.5 px-1 bg-[#1e2636] hover:bg-[#2a364d] text-[#00e5ff] border border-[#00e5ff]/40 text-[8.5px] font-bold rounded flex items-center justify-center gap-1 cursor-pointer"
-																>
-																	<span>⬇ Bottom 20%</span>
-																</button>
+																<Film className="w-7 h-7 text-[#00e5ff] group-hover:scale-110 transition-transform" />
 															)}
 														</div>
 
@@ -767,84 +746,130 @@ export default function CapCutMediaLibrary({
 										)}
 									</div>
 
-									{/* Multi-Clip Active Short Sequence Strip */}
+									{/* Active Canvas / Create Layers Strip */}
+									{mediaItems.length > 0 && timelineClips.length === 0 && (
+										<div className="mt-2 px-2.5 py-1.5 rounded bg-[#141923] border border-dashed border-[#00e5ff]/40 text-[9.5px] text-slate-300 text-center shrink-0">
+											👆 যেকোনো ছবি বা ভিডিওতে <strong className="text-[#00e5ff]">ক্লিক</strong> করলে সরাসরি পর্দায় (Create) যাবে
+										</div>
+									)}
 									{timelineClips.length > 0 && (
 										<div className="mt-2 pt-2 border-t border-[#212328] shrink-0 flex flex-col gap-1.5">
-											<div className="flex items-center justify-between text-[10px]">
+											<div className="flex items-center justify-between gap-1 text-[9.5px]">
 												<span className="font-bold text-[#00e5ff] flex items-center gap-1">
 													<Layers className="w-3 h-3" />
-													<span>Short-এ যুক্ত ক্লিপ ({timelineClips.length}টি)</span>
+													<span>পর্দায় যুক্ত ({timelineClips.length})</span>
 												</span>
-												<span className="font-mono text-slate-300">
-													মোট {timelineClips.reduce((s, c) => s + (Number(c.duration) || 4), 0).toFixed(1)}s
-												</span>
+												{timelineClips.length > 1 && setCanvasComposeMode ? (
+													<div className="flex items-center bg-[#12151c] p-0.5 rounded border border-[#282e3d]">
+														<button
+															type="button"
+															onClick={() => setCanvasComposeMode("layers")}
+															className={`px-1.5 py-0.5 rounded text-[8.5px] font-bold cursor-pointer ${
+																canvasComposeMode !== "sequence"
+																	? "bg-[#00e5ff]/25 text-[#00e5ff]"
+																	: "text-slate-400 hover:text-white"
+															}`}
+														>
+															একসাথে
+														</button>
+														<button
+															type="button"
+															onClick={() => setCanvasComposeMode("sequence")}
+															className={`px-1.5 py-0.5 rounded text-[8.5px] font-bold cursor-pointer ${
+																canvasComposeMode === "sequence"
+																	? "bg-[#00e5ff]/25 text-[#00e5ff]"
+																	: "text-slate-400 hover:text-white"
+															}`}
+														>
+															পরপর
+														</button>
+													</div>
+												) : (
+													<span className="font-mono text-slate-300">
+														{(Number(duration) || 4).toFixed(1)}s
+													</span>
+												)}
 											</div>
 											<div className="max-h-28 overflow-y-auto flex flex-col gap-1 pr-0.5">
-												{timelineClips.map((tc, cIdx) => (
-													<div
-														key={tc.clipId || cIdx}
-														className="flex items-center justify-between gap-1.5 bg-[#191c24] border border-[#282d3b] rounded px-1.5 py-1 text-[9.5px]"
-													>
-														<div className="flex items-center gap-1 min-w-0 flex-1">
-															<span className="font-mono font-bold text-[#00e5ff] shrink-0">#{cIdx + 1}</span>
-															<span className={`px-1 rounded text-[8px] font-bold shrink-0 ${
-																tc.type === "image" ? "bg-amber-400/20 text-amber-300" : "bg-[#00e5ff]/20 text-[#00e5ff]"
-															}`}>
-																{tc.type === "image" ? "IMG" : "VID"}
-															</span>
-															<span className="truncate text-slate-200">{tc.title}</span>
-														</div>
-														<div className="flex items-center gap-1 shrink-0">
-															{tc.type === "image" ? (
-																<div className="flex items-center gap-0.5 bg-[#101319] px-1 rounded border border-[#2a3040]">
-																	<input
-																		type="number"
-																		min={1}
-																		max={30}
-																		step={0.5}
-																		value={tc.duration || 4}
-																		onChange={(e) =>
-																			onUpdateTimelineClipDuration &&
-																			onUpdateTimelineClipDuration(tc.clipId, e.target.value)
-																		}
-																		className="w-8 bg-transparent text-amber-300 font-mono text-[9px] text-right focus:outline-none"
-																	/>
-																	<span className="text-[8.5px] text-slate-400">s</span>
-																</div>
-															) : (
-																<span className="text-[9px] font-mono text-slate-400">
-																	{Number(tc.duration || 0).toFixed(1)}s
+												{timelineClips.map((tc, cIdx) => {
+													const isSelected = selectedLayerId === tc.clipId;
+													const isTopLayer = canvasComposeMode !== "sequence" && timelineClips.length > 1 && cIdx === timelineClips.length - 1;
+													return (
+														<div
+															key={tc.clipId || cIdx}
+															onClick={() => onSelectLayer && onSelectLayer(tc.clipId)}
+															className={`flex items-center justify-between gap-1.5 border rounded px-1.5 py-1 text-[9.5px] cursor-pointer transition-colors ${
+																isSelected
+																	? "bg-[#16212d] border-[#00e5ff]"
+																	: "bg-[#191c24] border-[#282d3b] hover:border-slate-500"
+															}`}
+														>
+															<div className="flex items-center gap-1 min-w-0 flex-1">
+																<span className="font-mono font-bold text-[#00e5ff] shrink-0">
+																	{isTopLayer ? "TOP" : `#${cIdx + 1}`}
 																</span>
-															)}
-															<button
-																type="button"
-																disabled={cIdx === 0}
-																onClick={() => onMoveTimelineClip && onMoveTimelineClip(tc.clipId, -1)}
-																className="px-1 rounded bg-[#222634] hover:bg-[#30364a] text-slate-300 disabled:opacity-30 cursor-pointer"
-																title="আগে আনুন"
+																<span className={`px-1 rounded text-[8px] font-bold shrink-0 ${
+																	tc.type === "image" ? "bg-amber-400/20 text-amber-300" : "bg-[#00e5ff]/20 text-[#00e5ff]"
+																}`}>
+																	{tc.type === "image" ? "IMG" : "VID"}
+																</span>
+																<span className="truncate text-slate-200">{tc.title}</span>
+															</div>
+															<div
+																className="flex items-center gap-1 shrink-0"
+																onClick={(e) => e.stopPropagation()}
 															>
-																▲
-															</button>
-															<button
-																type="button"
-																disabled={cIdx === timelineClips.length - 1}
-																onClick={() => onMoveTimelineClip && onMoveTimelineClip(tc.clipId, 1)}
-																className="px-1 rounded bg-[#222634] hover:bg-[#30364a] text-slate-300 disabled:opacity-30 cursor-pointer"
-																title="পরে নিন"
-															>
-																▼
-															</button>
-															<button
-																type="button"
-																onClick={() => onRemoveTimelineClip && onRemoveTimelineClip(tc.clipId)}
-																className="px-1 rounded bg-[#2c151a] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer"
-																title="সিকোয়েন্স থেকে সরান"
-															>
-																✕
-															</button>
+																{tc.type === "image" ? (
+																	<div className="flex items-center gap-0.5 bg-[#101319] px-1 rounded border border-[#2a3040]">
+																		<input
+																			type="number"
+																			min={1}
+																			max={30}
+																			step={0.5}
+																			value={tc.duration || 4}
+																			onChange={(e) =>
+																				onUpdateTimelineClipDuration &&
+																				onUpdateTimelineClipDuration(tc.clipId, e.target.value)
+																			}
+																			className="w-8 bg-transparent text-amber-300 font-mono text-[9px] text-right focus:outline-none"
+																		/>
+																		<span className="text-[8.5px] text-slate-400">s</span>
+																	</div>
+																) : (
+																	<span className="text-[9px] font-mono text-slate-400">
+																		{Number(tc.duration || 0).toFixed(1)}s
+																	</span>
+																)}
+																<button
+																	type="button"
+																	disabled={canvasComposeMode !== "sequence" ? cIdx === timelineClips.length - 1 : cIdx === 0}
+																	onClick={() => onMoveTimelineClip && onMoveTimelineClip(tc.clipId, canvasComposeMode !== "sequence" ? 1 : -1)}
+																	className="px-1 rounded bg-[#222634] hover:bg-[#30364a] text-slate-300 disabled:opacity-30 cursor-pointer"
+																	title={canvasComposeMode !== "sequence" ? "ওপরে আনুন" : "আগে আনুন"}
+																>
+																	▲
+																</button>
+																<button
+																	type="button"
+																	disabled={canvasComposeMode !== "sequence" ? cIdx === 0 : cIdx === timelineClips.length - 1}
+																	onClick={() => onMoveTimelineClip && onMoveTimelineClip(tc.clipId, canvasComposeMode !== "sequence" ? -1 : 1)}
+																	className="px-1 rounded bg-[#222634] hover:bg-[#30364a] text-slate-300 disabled:opacity-30 cursor-pointer"
+																	title={canvasComposeMode !== "sequence" ? "নিচে নামান" : "পরে নিন"}
+																>
+																	▼
+																</button>
+																<button
+																	type="button"
+																	onClick={() => onRemoveTimelineClip && onRemoveTimelineClip(tc.clipId)}
+																	className="px-1 rounded bg-[#2c151a] hover:bg-red-600 text-red-400 hover:text-white cursor-pointer"
+																	title="পর্দা থেকে সরান (Import-এ থাকবে)"
+																>
+																	✕
+																</button>
+															</div>
 														</div>
-													</div>
-												))}
+													);
+												})}
 											</div>
 										</div>
 									)}
@@ -1933,7 +1958,7 @@ export default function CapCutMediaLibrary({
 								setBrightness(0.03);
 								setContrast(1.05);
 								setSaturation(1.08);
-								setVideoScale(94);
+								setVideoScale(100);
 							}}
 							className="text-[9px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
 						>

@@ -17,11 +17,12 @@ export async function POST(request) {
 			trim = { enabled: false, start: 0, end: 0 },
 			cliffhangerHook = { enabled: false, start: 40.5, end: 43.0, text: "WAIT FOR IT... 🔥" },
 			highlightClips = [],
+			canvasComposeMode = "sequence",
 			timelineClips = [],
 			// Anti-copyright visual techniques
 			mirror = true,
 			blackBgLayer = true, // The Arman Raj red-mark technique: solid black layer underneath + centered overlay
-			videoScale = 94,
+			videoScale = 100,
 			videoPosition = { x: 0, y: 0 },
 			applyZoom = true, // 2% safe zoom with headroom protection enabled by default
 			applyWavyMotion = false, // 3% soft motion
@@ -34,7 +35,7 @@ export async function POST(request) {
 			videoSpeed = 1.10, // Default 1.10x speed boost for video and audio sync
 			// Audio & Voiceover
 			muteOriginalAudio = true, // Default to true: 100% mute original audio for zero copyright match!
-			originalAudioVolume = 0.0,
+			originalAudioVolume = 1.0,
 			applyAudioEqualizer = true,
 			stereoDelay = 20,
 			channelSwap = false,
@@ -201,6 +202,11 @@ export async function POST(request) {
 		const stageH = botResolvedPath ? 2 * Math.round((tH * 0.80) / 2) : tH;
 		const bottomSlotH = tH - stageH;
 
+		const isLayerCanvasMode =
+			canvasComposeMode === "layers" &&
+			validHighlights.length === 0 &&
+			Array.isArray(timelineClips) &&
+			timelineClips.length > 0;
 		const resolvedTimelineEntries = [];
 		if (validHighlights.length === 0 && Array.isArray(timelineClips) && timelineClips.length > 0) {
 			for (const tc of timelineClips) {
@@ -208,16 +214,32 @@ export async function POST(request) {
 				const tcPath = path.join(uploadDir, path.basename(tc.filename));
 				if (!fsSync.existsSync(tcPath)) continue;
 				const isImg = tc.type === "image" || /\.(png|jpe?g|webp|gif|bmp)$/i.test(tcPath);
+				const baseProps = {
+					x: tc.x ?? 50,
+					y: tc.y ?? 50,
+					scale: tc.scale ?? 100,
+					heightPct: tc.heightPct ?? null,
+					fit: tc.fit || "contain",
+					opacity: tc.opacity ?? 100,
+					mute: tc.mute === true,
+				};
 				if (isImg) {
 					const dur = Math.max(0.5, Math.min(60, Number(tc.duration) || 4.0));
-					resolvedTimelineEntries.push({ path: tcPath, type: "image", duration: dur, hasAudio: false });
+					resolvedTimelineEntries.push({ path: tcPath, type: "image", duration: dur, hasAudio: false, ...baseProps });
 				} else {
 					const m = await probeVideo(tcPath);
 					const dur = Math.max(0.2, Number(m?.duration) || Number(tc.duration) || 5.0);
-					resolvedTimelineEntries.push({ path: tcPath, type: "video", duration: dur, hasAudio: Boolean(m?.hasAudio) });
+					resolvedTimelineEntries.push({ path: tcPath, type: "video", duration: dur, hasAudio: Boolean(m?.hasAudio), ...baseProps });
 				}
 			}
 		}
+		const layerRawDuration = isLayerCanvasMode && resolvedTimelineEntries.length > 0
+			? (() => {
+					const vids = resolvedTimelineEntries.filter((e) => e.type === "video");
+					const pool = vids.length > 0 ? vids : resolvedTimelineEntries;
+					return Math.max(1, pool.reduce((mx, e) => Math.max(mx, e.duration || 4), 0));
+				})()
+			: 0;
 
 		const ffmpegArgs = [];
 		let currentInputIndex = 0;
@@ -227,7 +249,7 @@ export async function POST(request) {
 		let videoInputIdx = 0;
 		const highlightInputIndices = [];
 
-		// Input Handling: Multi-Clip Highlight Stitching OR Mixed Video+Image Timeline Sequence OR Hook + Main OR Single Trim
+		// Input Handling: Multi-Clip Highlight Stitching OR Unified Canvas Layers OR Sequence Timeline OR Hook + Main OR Single Trim
 		if (validHighlights.length > 0) {
 			if (isHookActive) {
 				const hookStart = Math.max(0, Number(cliffhangerHook.start) || 40.5);
@@ -240,6 +262,18 @@ export async function POST(request) {
 				highlightInputIndices.push(currentInputIndex++);
 			}
 			videoInputIdx = highlightInputIndices[0];
+		} else if (isLayerCanvasMode && resolvedTimelineEntries.length > 0) {
+			for (const entry of resolvedTimelineEntries) {
+				if (entry.type === "image") {
+					ffmpegArgs.push("-loop", "1", "-framerate", String(outFps), "-t", layerRawDuration.toFixed(3), "-i", entry.path);
+				} else if (entry.duration < layerRawDuration - 0.1) {
+					ffmpegArgs.push("-stream_loop", "-1", "-i", entry.path);
+				} else {
+					ffmpegArgs.push("-i", entry.path);
+				}
+				entry.inputIdx = currentInputIndex++;
+			}
+			videoInputIdx = resolvedTimelineEntries[0].inputIdx;
 		} else if (resolvedTimelineEntries.length > 0) {
 			for (const entry of resolvedTimelineEntries) {
 				if (entry.type === "image") {
@@ -405,11 +439,12 @@ export async function POST(request) {
 		}
 
 		// Filter complex chain
+		const keepOriginalAudio = !muteOriginalAudio && Number.parseFloat(originalAudioVolume) > 0 && anyOrigAudio;
 		const filters = [];
 		let baseV = `[${videoInputIdx}:v]`;
 		let baseA = `[${videoInputIdx}:a]`;
 
-		// 0. Multi-Clip Highlight Stitching OR Mixed Video+Image Timeline Concat OR Optional Cliffhanger Hook
+		// 0. Multi-Clip Highlight Stitching OR Unified CapCut Canvas Layers OR Sequence Concat OR Hook
 		if (highlightInputIndices.length > 0) {
 			const vLabels = [];
 			const aLabels = [];
@@ -424,7 +459,7 @@ export async function POST(request) {
 				const hookFontSize = Math.max(24, Math.round(tH * 0.048));
 				filters.push(`[${hookInputIdx}:v]setpts=PTS-STARTPTS,drawtext=text='${safeHookText}':fontcolor=yellow:fontsize=${hookFontSize}:box=1:boxcolor=black@0.85:boxborderw=12:x='(w-text_w)/2':y='(h-text_h)*0.15'[vhook]`);
 				vLabels.push("[vhook]");
-				if (anyOrigAudio && !muteOriginalAudio) {
+				if (keepOriginalAudio) {
 					filters.push(`[${hookInputIdx}:a]asetpts=PTS-STARTPTS[ahook]`);
 					aLabels.push("[ahook]");
 				}
@@ -433,7 +468,7 @@ export async function POST(request) {
 			highlightInputIndices.forEach((inIdx, k) => {
 				filters.push(`[${inIdx}:v]setpts=PTS-STARTPTS[hv${k}]`);
 				vLabels.push(`[hv${k}]`);
-				if (anyOrigAudio && !muteOriginalAudio) {
+				if (keepOriginalAudio) {
 					filters.push(`[${inIdx}:a]asetpts=PTS-STARTPTS[ha${k}]`);
 					aLabels.push(`[ha${k}]`);
 				}
@@ -446,7 +481,7 @@ export async function POST(request) {
 				baseV = vLabels[0];
 			}
 
-			if (anyOrigAudio && !muteOriginalAudio) {
+			if (keepOriginalAudio) {
 				if (aLabels.length > 1) {
 					filters.push(`${aLabels.join("")}concat=n=${aLabels.length}:v=0:a=1[ahconcat]`);
 					baseA = "[ahconcat]";
@@ -454,6 +489,39 @@ export async function POST(request) {
 					baseA = aLabels[0];
 				}
 			}
+		} else if (isLayerCanvasMode && resolvedTimelineEntries.length > 0) {
+			// Composite all equal canvas layers onto tW x stageH black canvas in exact stack order (0 = bottom -> n-1 = top)
+			filters.push(
+				`color=c=black:s=${tW}x${stageH}:r=${outFps}:d=${layerRawDuration.toFixed(3)},setsar=1,format=yuv420p[vcanvas_base]`,
+			);
+			baseV = "[vcanvas_base]";
+			resolvedTimelineEntries.forEach((layer, lIdx) => {
+				const scalePct = Math.max(10, Math.min(150, Number(layer.scale) || 100));
+				const ovW = 2 * Math.max(16, Math.round((tW * scalePct) / 200));
+				const hPct = layer.heightPct ? Math.max(10, Math.min(100, Number(layer.heightPct))) : null;
+				const ovH = hPct ? 2 * Math.max(16, Math.round((stageH * hPct) / 200)) : null;
+				const opacity = Math.max(0.1, Math.min(1.0, Number(layer.opacity ?? 100) / 100));
+				const pxX = Math.max(0, Math.min(100, Number(layer.x ?? 50))) / 100;
+				const pxY = Math.max(0, Math.min(100, Number(layer.y ?? 50))) / 100;
+				const scaleFilter = ovH && layer.fit === "cover"
+					? `scale=${ovW}:${ovH}:force_original_aspect_ratio=increase,crop=${ovW}:${ovH}`
+					: ovH
+						? `scale=${ovW}:${ovH}:force_original_aspect_ratio=decrease`
+						: `scale=${ovW}:-2`;
+				let prep = `[${layer.inputIdx}:v]${scaleFilter},fps=${outFps},setsar=1,trim=0:${layerRawDuration.toFixed(3)},setpts=PTS-STARTPTS`;
+				if (opacity < 0.99) {
+					prep += `,format=yuva420p,colorchannelmixer=aa=${opacity.toFixed(2)}`;
+				} else {
+					prep += `,format=yuv420p`;
+				}
+				const srcLabel = `[vlc_src_${lIdx}]`;
+				const outLabel = `[vlc_out_${lIdx}]`;
+				filters.push(`${prep}${srcLabel}`);
+				filters.push(
+					`${baseV}${srcLabel}overlay=x='(W*${pxX.toFixed(3)})-(w/2)':y='(H*${pxY.toFixed(3)})-(h/2)':eof_action=pass,format=yuv420p${outLabel}`,
+				);
+				baseV = outLabel;
+			});
 		} else if (resolvedTimelineEntries.length > 0) {
 			const tlVLabels = [];
 			const tlALabels = [];
@@ -462,7 +530,7 @@ export async function POST(request) {
 					`[${entry.inputIdx}:v]scale=${tW}:${stageH}:force_original_aspect_ratio=decrease,pad=${tW}:${stageH}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${outFps},setsar=1,format=yuv420p,setpts=PTS-STARTPTS[tlv${k}]`,
 				);
 				tlVLabels.push(`[tlv${k}]`);
-				if (anyOrigAudio && !muteOriginalAudio) {
+				if (keepOriginalAudio) {
 					if (entry.hasAudio) {
 						filters.push(
 							`[${entry.inputIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=whole_dur=${entry.duration.toFixed(3)},atrim=0:${entry.duration.toFixed(3)},asetpts=PTS-STARTPTS[tla${k}]`,
@@ -483,7 +551,7 @@ export async function POST(request) {
 				baseV = tlVLabels[0];
 			}
 
-			if (anyOrigAudio && !muteOriginalAudio && tlALabels.length > 0) {
+			if (keepOriginalAudio && tlALabels.length > 0) {
 				if (tlALabels.length > 1) {
 					filters.push(`${tlALabels.join("")}concat=n=${tlALabels.length}:v=0:a=1[tlaconcat]`);
 					baseA = "[tlaconcat]";
@@ -504,7 +572,7 @@ export async function POST(request) {
 			filters.push(`[vhook][${mainInputIdx}:v]concat=n=2:v=1:a=0[vstitched]`);
 			baseV = "[vstitched]";
 
-			if (metadata.hasAudio && !muteOriginalAudio) {
+			if (keepOriginalAudio) {
 				filters.push(`[${hookInputIdx}:a][${mainInputIdx}:a]concat=n=2:v=0:a=1[astitched]`);
 				baseA = "[astitched]";
 			}
@@ -560,7 +628,11 @@ export async function POST(request) {
 		const panY = Math.max(-150, Math.min(150, Number(videoPosition?.y) || 0));
 		const hasCustomPan = Math.abs(panX) >= 0.1 || Math.abs(panY) >= 0.1;
 
-		if (!hasCustomPan && Math.abs(effectiveFrameScale - 1.0) < 0.002) {
+		if (isLayerCanvasMode) {
+			// Ensure exact canvas dimensions tW x stageH cleanly after anti-copyright zoom step
+			filters.push(`${baseV}scale=${tW}:${stageH},setsar=1[vbgframe]`);
+			baseV = "[vbgframe]";
+		} else if (!hasCustomPan && Math.abs(effectiveFrameScale - 1.0) < 0.002) {
 			// Direct format scaling with black padding (100% centered)
 			filters.push(
 				`${baseV}scale=${tW}:${stageH}:force_original_aspect_ratio=decrease,pad=${tW}:${stageH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vbgframe]`,
@@ -606,11 +678,13 @@ export async function POST(request) {
 		// Calculate target duration adjusted for video speed so FFmpeg never loops indefinitely
 		let rawDuration = validHighlights.length > 0
 			? validHighlights.reduce((sum, c) => sum + (c.end - c.start), 0)
-			: resolvedTimelineEntries.length > 0
-				? resolvedTimelineEntries.reduce((sum, c) => sum + c.duration, 0)
-				: (trim.enabled && trim.end > trim.start)
-					? (trim.end - trim.start)
-					: (metadata.duration || 36.2);
+			: isLayerCanvasMode && layerRawDuration > 0
+				? layerRawDuration
+				: resolvedTimelineEntries.length > 0
+					? resolvedTimelineEntries.reduce((sum, c) => sum + c.duration, 0)
+					: (trim.enabled && trim.end > trim.start)
+						? (trim.end - trim.start)
+						: (metadata.duration || 36.2);
 		if (isHookActive) {
 			const hookDur = Math.max(0.5, (Number(cliffhangerHook.end) || 43.0) - (Number(cliffhangerHook.start) || 40.5));
 			rawDuration = hookDur + rawDuration;
@@ -752,8 +826,21 @@ export async function POST(request) {
 		// 7. Audio Processing & Mixing
 		const audioMixLabels = [];
 
-		// (a) Original Audio (MUTED by default to eliminate copyright)
-		if (!muteOriginalAudio && Number.parseFloat(originalAudioVolume) > 0 && anyOrigAudio) {
+		// (a) Original Audio (Per-layer unmuted tracks in Layer mode, OR main baseA track otherwise)
+		if (isLayerCanvasMode && keepOriginalAudio) {
+			const vol = Number.parseFloat(originalAudioVolume) || 1.0;
+			resolvedTimelineEntries.forEach((layer, lIdx) => {
+				if (!layer.hasAudio || layer.mute === true) return;
+				const lChain = ["aformat=sample_rates=44100:channel_layouts=stereo"];
+				if (applyAudioEqualizer) {
+					lChain.push("bass=g=5:f=110:w=20,firequalizer=gain_entry='entry(0,-23);entry(250,-11.5);entry(6000,0);entry(12000,8);entry(16000,16)',aecho=1:0.6:2:0.4");
+				}
+				if (effectiveSpeed !== 1.0) lChain.push(`atempo=${effectiveSpeed.toFixed(3)}`);
+				lChain.push(`atrim=0:${targetDuration.toFixed(3)}`, "asetpts=PTS-STARTPTS", `volume=${vol.toFixed(2)}`);
+				filters.push(`[${layer.inputIdx}:a]${lChain.join(",")}[alayer_${lIdx}]`);
+				audioMixLabels.push(`[alayer_${lIdx}]`);
+			});
+		} else if (!isLayerCanvasMode && keepOriginalAudio) {
 			const origAudioFilters = [];
 			origAudioFilters.push("aformat=channel_layouts=stereo");
 
